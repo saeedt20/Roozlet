@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 2026-11-30
+
+- Store all four seasonal backgrounds at the resolution Roozlet already loads.
+
 ## 0.5.0 — 2026-11-30
 
 - Port the desktop widget, calendar, search, preferences, and reminders to Rust and GTK 3.

@@ -207,7 +207,7 @@ fn corrupted_user_packages_do_not_hide_bundled_data_and_custom_claims_stay_untru
 }
 
 #[test]
-fn bundled_manifest_checksum_is_enforced_and_artwork_is_unchanged() {
+fn bundled_calendar_checksum_is_enforced_and_artwork_matches_manifest() {
     let packaged = resources::data();
     let temporary = tempfile::tempdir().unwrap();
     fs::copy(

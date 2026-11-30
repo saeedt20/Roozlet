@@ -1,3 +1,9 @@
+rooz (0.5.1-1) unstable; urgency=medium
+
+  * Package seasonal artwork at Roozlet's existing display resolution.
+
+ -- Saeed Taheri <132300919+saeedt20@users.noreply.github.com>  Mon, 30 Nov 2026 22:50:00 +0000
+
 rooz (0.5.0-1) unstable; urgency=medium
 
   * Build the native Rust and GTK 3 application for the host architecture.
