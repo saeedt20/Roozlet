@@ -1,7 +1,6 @@
 # Roozlet · روزلت
 
-نسخهٔ **۰٫۴٫۲** خطاهای ورود تقویم، یادآورها و نمایش در پنجره‌های کوچک را برطرف می‌کند.
-[فهرست تغییرات](docs/releases/v0.4.2.md) و [بستهٔ نصب](https://github.com/saeedt20/Roozlet/releases/tag/v0.4.2) در دسترس‌اند.
+نسخهٔ **۰٫۵٫۰** با Rust و GTK 3 ساخته شده است. این نسخه همان تنظیمات، یادداشت‌ها و سابقهٔ اعلان‌های قبلی را می‌خواند. [فهرست تغییرات](docs/releases/v0.5.0.md) · [بستهٔ نصب](https://github.com/saeedt20/Roozlet/releases/tag/v0.5.0)
 
 روزلت یک تقویم آفلاین و کوچک برای Linux Mint 22.3 Xfce است. کارت پیش‌فرض
 ۳۲۰ × ۲۳۶ پیکسل منطقی، تاریخ شمسی، میلادی و قمری رسمی ایران را نمایش می‌دهد.
@@ -98,15 +97,12 @@
 
 ## نصب، اجرا و ساخت
 
-کد فعلی برنامه با Rust و GTK 3 نوشته شده است و همان تنظیمات، یادداشت‌ها و سابقهٔ اعلان‌ها را می‌خواند. بستهٔ منتشرشدهٔ ۰٫۴٫۲ از پیاده‌سازی پیشین استفاده می‌کند.
-
-بسته را از [آخرین انتشار](https://github.com/saeedt20/Roozlet/releases/latest)
-بارگیری کنید و فرمان زیر را در پوشهٔ فایل بارگیری‌شده اجرا کنید.
+بستهٔ بومی x86-64 روی Ubuntu 24.04 ساخته شده و برای Linux Mint 22 و Ubuntu 24.04 در دسترس است. بسته را بارگیری کنید و فرمان‌های زیر را در پوشهٔ فایل بارگیری‌شده اجرا کنید. [بستهٔ نسخهٔ ۰٫۵٫۰](https://github.com/saeedt20/Roozlet/releases/tag/v0.5.0)
 
 ```sh
-install -m 644 ./roozlet_0.4.2-1_all.deb /tmp/roozlet_0.4.2-1_all.deb
+install -m 644 ./roozlet_0.5.0-1_amd64.deb /tmp/roozlet_0.5.0-1_amd64.deb
 rooz --quit
-sudo apt install /tmp/roozlet_0.4.2-1_all.deb
+sudo apt install /tmp/roozlet_0.5.0-1_amd64.deb
 rooz
 rooz --settings
 rooz --calendar
@@ -126,7 +122,7 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-برای آزمون گرافیکی به بسته‌های `xvfb`، `xauth` و `dbus-x11` نیاز است. بستهٔ بومی در پوشهٔ `dist/` با نام `roozlet_0.4.2-2_<architecture>.deb` ساخته می‌شود.
+برای آزمون گرافیکی به بسته‌های `xvfb`، `xauth` و `dbus-x11` نیاز است. بستهٔ بومی در پوشهٔ `dist/` با نام `roozlet_0.5.0-1_<architecture>.deb` ساخته می‌شود.
 
 کلیک راست، تنظیمات و کپی تاریخ را باز می‌کند. سربرگ کارت را برای جابه‌جایی بکشید.
 بستن پنجرهٔ ماهانه، کارت را نمی‌بندد. `rooz --quit` برنامه را کامل می‌بندد.

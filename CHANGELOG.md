@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-11-30
 
 - Port the desktop widget, calendar, search, preferences, and reminders to Rust and GTK 3.
 - Preserve existing preferences, personal databases, annual calendar data, and CLI commands.

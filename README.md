@@ -124,15 +124,15 @@ Built with **Rust and GTK 3** for **Xfce on X11**, Roozlet works offline with bu
 
 ## Installation
 
-### Install the published 0.4.2 release
+### Install Roozlet 0.5.0
 
-The published 0.4.2 package uses the previous Python implementation. For the Rust build, see [Build from Source](#build-from-source).
+The release includes a native x86-64 package built on Ubuntu 24.04 for Linux Mint 22 and Ubuntu 24.04. For other architectures, use the source build. [Build from Source](#build-from-source)
 
-Download **[`roozlet_0.4.2-1_all.deb`](https://github.com/saeedt20/Roozlet/releases/download/v0.4.2/roozlet_0.4.2-1_all.deb)** from the [latest release](https://github.com/saeedt20/Roozlet/releases/latest), then run in your download directory:
+Download the Debian package and run the commands below from your download directory. [Download roozlet_0.5.0-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.5.0/roozlet_0.5.0-1_amd64.deb)
 
 ```sh
-install -m 644 ./roozlet_0.4.2-1_all.deb /tmp/roozlet_0.4.2-1_all.deb
-sudo apt install /tmp/roozlet_0.4.2-1_all.deb
+install -m 644 ./roozlet_0.5.0-1_amd64.deb /tmp/roozlet_0.5.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.5.0-1_amd64.deb
 rooz
 ```
 
@@ -141,7 +141,7 @@ rooz
 
 ### Verify Release Checksums
 
-To verify package integrity, download `roozlet_0.4.2-1_all.deb`, the source tarball, and `SHA256SUMS` from the [v0.4.2 release](https://github.com/saeedt20/Roozlet/releases/tag/v0.4.2) into one directory and run:
+Download the package, the source archive, and `SHA256SUMS` into the same directory. Run the checksum command there. [Release files](https://github.com/saeedt20/Roozlet/releases/tag/v0.5.0)
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -149,12 +149,12 @@ sha256sum -c SHA256SUMS
 
 ### Upgrading
 
-Stop the running instance before installing a new `.deb`, then restart afterward (package installation does not reload an active process):
+Stop the running instance before installing the package. Start Roozlet again after installation.
 
 ```sh
 rooz --quit
-install -m 644 ./roozlet_0.4.2-1_all.deb /tmp/roozlet_0.4.2-1_all.deb
-sudo apt install /tmp/roozlet_0.4.2-1_all.deb
+install -m 644 ./roozlet_0.5.0-1_amd64.deb /tmp/roozlet_0.5.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.5.0-1_amd64.deb
 rooz
 ```
 
@@ -265,11 +265,11 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-The rootless build writes `dist/roozlet_0.4.2-2_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. To install the package on the build system, first stop the running instance:
+The rootless build writes `dist/roozlet_0.5.0-1_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. To install the package on the build system, first stop the running instance:
 
 ```sh
 rooz --quit
-sudo apt install "./dist/roozlet_0.4.2-2_$(dpkg --print-architecture).deb"
+sudo apt install "./dist/roozlet_0.5.0-1_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 

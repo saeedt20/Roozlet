@@ -1,4 +1,4 @@
-rooz (0.4.2-2) unstable; urgency=medium
+rooz (0.5.0-1) unstable; urgency=medium
 
   * Build the native Rust and GTK 3 application for the host architecture.
   * Retain the rooz command, preferences, personal database and annual calendar data.
