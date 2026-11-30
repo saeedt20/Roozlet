@@ -4,8 +4,10 @@
 
 <h1 align="center">Roozlet · روزلت</h1>
 
+<p align="center"><strong>English</strong> · <a href="README.fa.md" lang="fa">فارسی</a></p>
+
 <p align="center">
-  <strong>A compact, offline-first Persian (Shamsi) calendar widget and month planner for Linux Xfce.</strong>
+  <strong>A compact offline Persian (Shamsi) calendar widget and month planner for Xfce.</strong>
 </p>
 
 <p align="center">
@@ -29,7 +31,6 @@
   <a href="#features">Features</a> ·
   <a href="#installation">Install</a> ·
   <a href="#cli--shortcuts">CLI &amp; Shortcuts</a> ·
-  <a href="README.fa.md">فارسی</a> ·
   <a href="https://github.com/saeedt20/Roozlet/issues">Report an Issue</a>
 </p>
 
@@ -37,7 +38,7 @@
 
 **Roozlet** keeps **Persian (Solar Hijri)**, **Gregorian**, and **verified Iranian Hijri** dates together on a lightweight desktop card (`320 × 236` logical px). Double-click the card to open a full month calendar with Iranian occasions, statutory public holidays, instant offline search, private notes, and optional desktop reminders.
 
-Built with **Rust and GTK 3** for **Xfce on X11**, Roozlet works offline with bundled **Vazirmatn** fonts. It preserves the existing `rooz` command, preferences, SQLite entries, and reminder history.
+**Roozlet 0.5.0** runs on Rust and GTK 3 for Xfce on X11. It bundles **Vazirmatn** fonts and opens your existing preferences, SQLite entries, and reminder history. [Release notes](docs/releases/v0.5.0.md)
 
 > [!NOTE]
 > The visible branding is **Roozlet / روزلت**, while the CLI command and Debian package name remain **`rooz`** so existing installations upgrade cleanly. Roozlet targets **Xfce on X11**; Wayland has not been validated.
@@ -60,7 +61,7 @@ Built with **Rust and GTK 3** for **Xfce on X11**, Roozlet works offline with bu
 </table>
 
 <details>
-  <summary>More screenshots: English light mode, unified Settings, Search, Notes &amp; Spring theme</summary>
+  <summary>English calendar and Settings in light mode</summary>
   <br>
   <table>
     <tr>
@@ -75,37 +76,17 @@ Built with **Rust and GTK 3** for **Xfce on X11**, Roozlet works offline with bu
         <img src="docs/screenshots/rust-settings-en-light.png" alt="Unified settings inside the calendar window" width="440">
       </td>
     </tr>
-    <tr>
-      <th>Instant Offline Search</th>
-      <th>Personal Notes &amp; Reminders</th>
-    </tr>
-    <tr>
-      <td align="center">
-        <img src="docs/screenshots/v0.4.0-search-en-light.png" alt="Offline search in English light mode" width="440">
-      </td>
-      <td align="center">
-        <img src="docs/screenshots/v0.4.0-personal-fa-dark.png" alt="Personal notes and reminders list" width="440">
-      </td>
-    </tr>
-    <tr>
-      <th colspan="2">Spring Card Theme</th>
-    </tr>
-    <tr>
-      <td colspan="2" align="center">
-        <img src="docs/screenshots/v0.3.0-card-spring-fa-dark.png" alt="Persian spring desktop card" width="320">
-      </td>
-    </tr>
   </table>
 </details>
 
-*The card, month calendar, and Settings captures show the Rust application on virtual X11. Search, notes, and the spring card show earlier releases. Personal entries in screenshots are synthetic.*
+*The Rust application running on virtual X11.*
 
 ## Features
 
 - **Tri-Calendar Desktop Card**
   - Centered **Shamsi** primary date alongside toggleable **Gregorian** and **Iranian Hijri** columns.
   - Displays the weekday, today's top occasions, and a next public-holiday countdown.
-  - Supports human-readable and numerical (`YYYY/MM/DD`) date copying directly from the context menu.
+  - Copy dates in text or numerical (`YYYY/MM/DD`) format from the context menu. Settings can also display numerical dates in tooltips and the day details.
 - **Full Month Calendar & Occasions**
   - Compact 5/6-row grid with separate visual/accessible states for **Today**, **Selected day**, **Fridays**, **Personal markers (`◇`)**, and **Statutory public holidays**.
   - Quick **12-month & year picker** (click the month header, right-click **Today**, or press `Shift+F10`).
@@ -118,9 +99,9 @@ Built with **Rust and GTK 3** for **Xfce on X11**, Roozlet works offline with bu
   - Four bundled seasonal landscapes (**Spring, Summer, Autumn, Winter**) with automatic Shamsi-season switching or manual choice, plus **Classic** mode, **Light/Dark** themes, custom accent color, background opacity, and independent widget/text scaling.
   - Complete **Persian (RTL)** and **English (LTR)** UI with independent **Persian (`۰–۹`) / Latin (`0–9`)** digit preferences and bundled **Vazirmatn** fonts.
 - **Native Xfce Integration & Privacy**
-  - Single-instance `Gtk.Application` shell where Calendar, Search, Settings, Notes, and About live inside one reusable window.
+  - Calendar, Search, Settings, Notes, and About use the same window, including when launched from a shortcut or the command line.
   - Draggable header, position lock/reset, multi-monitor coordinate clamping, optional always-on-top and all-workspaces placement, and opt-in XDG login autostart.
-  - Zero network calls, zero telemetry; personal entries are stored in an owner-only (`0600`) local SQLite database.
+  - Stores personal entries in an owner-only (`0600`) local SQLite database and runs offline.
 
 ## Installation
 
@@ -137,7 +118,7 @@ rooz
 ```
 
 > [!TIP]
-> Copying the `.deb` to `/tmp` with `644` permissions prevents `_apt` permission warnings when installing from a private home folder. Installation does **not** auto-launch Roozlet or enable login startup.
+> Copying the `.deb` to `/tmp` with `644` permissions lets `_apt` read it from outside a private home folder. Launch Roozlet with `rooz`. To start at login, enable that option in Settings.
 
 ### Verify Release Checksums
 
@@ -167,7 +148,7 @@ rooz --quit
 sudo apt remove rooz
 ```
 
-User preferences and personal entries are preserved by default. To also remove login autostart and local user data:
+Package removal preserves your preferences and personal entries. To erase those files and remove the login startup entry, run the following commands.
 
 ```sh
 rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/rooz.desktop"
@@ -208,19 +189,15 @@ rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/rooz" "${XDG_DATA_HOME:-$HOME/.local/s
 
 ## Calendar Coverage & Data Provenance
 
-Roozlet separates browsing range, Iranian lunar mapping, and annual occasion data so unsupported years never display guessed holidays:
-
 | Dataset / Capability | Verified Coverage |
 |---|---|
 | Persian / Gregorian conversion & browsing | Shamsi **1350–1450** |
 | Official Iranian Hijri date mapping | **1405 only** |
 | Official Iranian occasions & statutory holidays | **1405 only** — 365 days, 305 occasion records, 26 distinct public-holiday dates |
 
-- **Authoritative source:** The bundled `1405.1` dataset is derived from the University of Tehran Calendar Center's final 1405 calendar.
-- **Honest fallback:** Outside `1405`, annual coverage is explicitly marked incomplete and Iranian Hijri dates are reported as unavailable—future lunar holidays are never extrapolated. Some English occasion titles retain an explicit Persian fallback rather than fabricated translations.
-- **Timezone:** Uses **`Asia/Tehran`** by default (with a System timezone option in Settings) and keeps personal entries separate from official public holidays.
+The bundled `1405.1` dataset comes from the University of Tehran Calendar Center's final calendar for 1405. Roozlet shows a coverage message for other years and marks Iranian Hijri dates as unavailable. Some occasions display their Persian titles in the English interface. [Calendar data sources](docs/DATA_SOURCES.md)
 
-See [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) for verification methodology, checksums, and annual update instructions.
+Roozlet uses **`Asia/Tehran`** by default. Select **System timezone** in Settings to use your desktop's timezone.
 
 ## Local Storage
 
@@ -265,7 +242,7 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-The rootless build writes `dist/roozlet_0.5.0-1_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. To install the package on the build system, first stop the running instance:
+The rootless build writes `dist/roozlet_0.5.0-1_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. When upgrading a local installation, stop the running instance before installing the package.
 
 ```sh
 rooz --quit
@@ -277,7 +254,9 @@ See [`docs/RELEASING.md`](docs/RELEASING.md) for source archive generation and r
 
 ## Documentation & License
 
-- **Guides:** [`Personal Entries & Reminders`](docs/PERSONAL.md) · [`Calendar Data & Provenance`](docs/DATA_SOURCES.md) · [`Interface Architecture (0.4.1)`](docs/UI_0.4.1.md) · [`Changelog`](CHANGELOG.md)
-- **Engineering:** [`Development Rules`](AGENTS.md) · [`Build Spec`](docs/BUILD_SPEC.md) · [`Testing Record`](docs/TESTING.md) · [`Releasing`](docs/RELEASING.md) · [`Third-Party Notices`](THIRD_PARTY_NOTICES.md)
+- [Personal entries and reminders](docs/PERSONAL.md) · [Calendar data sources](docs/DATA_SOURCES.md) · [Changelog](CHANGELOG.md)
+- [Development rules](AGENTS.md) · [Build specification](docs/BUILD_SPEC.md) · [Testing record](docs/TESTING.md) · [Releasing](docs/RELEASING.md)
 
-Original application code, seasonal artwork, and documentation are licensed under the **[MIT License](LICENSE)**, copyright © 2026 Saeed Taheri. The **Vazirmatn** fonts and Rust dependencies retain their respective licenses; calendar facts credit the University of Tehran Calendar Center. Roozlet is an independent project and is not affiliated with Linux Mint.
+The original application code, artwork, and documentation are copyright © 2026 Saeed Taheri and distributed under the MIT license. [MIT License](LICENSE)
+
+The Vazirmatn fonts and Rust dependencies use their own licenses. Calendar data is attributed to the University of Tehran Calendar Center. [Third-party notices](THIRD_PARTY_NOTICES.md)
