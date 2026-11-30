@@ -1,74 +1,52 @@
 # Build and release
 
-The authoritative application version is `src/rooz/__init__.py`; the Debian
-changelog must match it with revision `-1`. Current artifact:
-`dist/roozlet_0.4.2-1_all.deb`.
+The application version comes from `Cargo.toml`. The Debian changelog adds a
+package revision. The Rust build keeps the `rooz` package and executable names
+and uses revision `0.4.2-2` so it upgrades the published `0.4.2-1` package.
 
-```
-sudo apt install git python3 python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 tzdata libfontconfig1
-scripts/build-deb.sh
+On the target distribution, install Rust 1.85 or later and build as an ordinary
+user.
+
+```sh
+sudo apt install build-essential pkg-config libgtk-3-dev libfontconfig-dev libsqlite3-dev python3 dpkg-dev
+./scripts/build-deb.sh
 python3 scripts/source-archive.py
 (cd dist && sha256sum -c SHA256SUMS)
 ```
 
-The default script validates tests/data, stages standard Debian paths and builds
-with `dpkg-deb --root-owner-group` as an ordinary user. It needs no sudo, pip,
-network download or native compiler. Sources, data and static fonts are platform
-independent, so Architecture: all is appropriate. Native GTK/Cairo/Fontconfig
-libraries are system dependencies. The output is reproducible with fixed
-SOURCE_DATE_EPOCH (default 1791633600), sorted files and normalized metadata.
+The build runs Cargo tests and the same calendar validator included with the
+app. It writes `dist/roozlet_0.4.2-2_<architecture>.deb` with library dependencies
+from `dpkg-shlibdeps`. Build on a distribution with libraries at least as old as
+the deployment target. The GitHub Actions build uses Ubuntu 24.04 for the
+Linux Mint 22 baseline. The package uses the build architecture because it
+contains an ELF executable. It includes GTK desktop integration, the calendar
+datasets, fonts, seasonal artwork, and dependency notices. Installing it
+preserves existing XDG files and leaves startup under user control.
 
-Source archives require a Git checkout and include tracked regular files only,
-using their current working-tree contents. Add reviewed new release files to Git
-before archiving. Untracked files, symbolic links and database files are excluded.
-Publishing the tag and release assets requires explicit owner authorization.
+Cargo uses `Cargo.lock` and fetches crates if the build cache is empty. Once the
+cache is populated, set `CARGO_NET_OFFLINE=true` for offline builds. The package
+and source archive normalize file times using `SOURCE_DATE_EPOCH` or the current
+Debian changelog timestamp. Compare reproducibility on the same compiler,
+architecture and native library baseline.
 
-Standard debhelper packaging is also supplied:
+Source archives require a Git checkout and include tracked regular files using
+their current working-tree contents. Untracked files, symbolic links, databases
+and original source PDFs are excluded.
 
-```
-sudo apt install debhelper dh-python
-dpkg-buildpackage -us -uc -b
-```
+Standard debhelper packaging also uses the native Cargo build and staging
+script. Install the dependencies in `debian/control` and run
+`dpkg-buildpackage -us -uc -b`.
 
-Debhelper
-uses the same stage implementation. This alternative needs the listed build
-dependencies; the local artifact uses the rootless fallback because debhelper
-was not installed. There are no maintainer scripts or automatic launch/startup.
+## GitHub artifacts
 
-## Repository and licensing
+CI runs Cargo formatting, Clippy, logic/data tests, an Xvfb GTK smoke test with a
+private D-Bus session and a package build. The release-preparation workflow runs
+for version tags and manual dispatch. It uploads build artifacts with read-only
+repository permissions. Publish a new tag and attach the package, source archive
+and `SHA256SUMS` only with owner authorization.
 
-Repository: https://github.com/saeedt20/Roozlet. Original application code and
-documentation use the MIT license selected by the owner. Copyright and Debian
-maintainer attribution are Saeed Taheri; the public GitHub noreply address is
-used rather than a personal email. Third-party licenses stay unchanged.
-
-The GitHub project and release downloads use the Roozlet name. Version 0.4.2 uses
-the visible Roozlet / روزلت name and retains the established `rooz` CLI/package, so the new
-`roozlet_0.4.2-1_all.deb` upgrades existing installations normally.
-The original University PDF is excluded from source archives; retrieve it using
-its provenance URL for re-verification. Never add real XDG user settings,
-unrelated desktop captures, credentials or runtime logs.
-
-CI runs on Ubuntu 24.04 using GTK distribution packages, unit/data tests, an Xvfb
-smoke check and the package build. GitHub action release versions were checked
-against their primary upstream release APIs during implementation. They are
-pinned to immutable commits. Virtual GTK CI does not certify Xfce behavior.
-
-The release-preparation workflow responds to `v*` tags and manual dispatch,
-uploading reviewed artifacts with read-only repository permissions. Publishing
-is a separate, explicitly authorized action.
-
-For an explicitly authorized release, build and verify the artifacts, commit the
-reviewed source, and wait for CI to pass. Then publish the tag and assets:
-
-```sh
-git tag -a v0.4.2 -m "Roozlet 0.4.2"
-git push origin v0.4.2
-gh release create v0.4.2 --repo saeedt20/Roozlet --verify-tag \
-  --title "Roozlet 0.4.2 — Persian calendar for Xfce" \
-  --notes-file docs/releases/v0.4.2.md \
-  dist/roozlet_0.4.2-1_all.deb dist/roozlet-0.4.2-source.tar.gz dist/SHA256SUMS
-```
-
-Download the published assets and check their SHA256SUMS. Verify checksums before
-installation. Future publication requires user authorization.
+Original application code and documentation use Saeed Taheri's MIT license.
+Dependency notices ship with the package. Retrieve the original University
+of Tehran PDF from the provenance link for re-verification. Keep real user
+settings, private databases, credentials and unrelated desktop captures out of
+source bundles.

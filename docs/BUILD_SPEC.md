@@ -1,3 +1,10 @@
+> The Rust implementation uses gtk-rs with system GTK 3,
+> Cairo, Pango, Fontconfig and SQLite. Cargo owns the app version and build.
+> Conversion uses recorded leap years and the verified 1405 civil anchor.
+> See [Releasing](RELEASING.md) for native Debian packages. The original brief
+> below records the earlier Python design. The product, data and desktop
+> behavior requirements still apply.
+
 > **0.4.1 update:** [UI_0.4.1.md](UI_0.4.1.md) places Settings, Search and About inside the existing calendar shell. This supersedes older separate-window navigation requirements. Calendar accuracy, privacy and offline behavior remain unchanged.
 
 > **0.4.0 update:** [PERSONAL.md](PERSONAL.md) defines offline search, private notes and opt-in reminder behavior. It supersedes the older later-enhancements exclusion for these features. Existing calendar accuracy and offline rules remain applicable.

@@ -1,5 +1,28 @@
 # Validation record
 
+## Rust port
+
+- `cargo test --locked` passed 22 tests, including conversion across every
+  supported day, the official 1405 date and holiday fixtures, XDG preferences,
+  legacy SQLite files, recurrence and compatibility with the existing CLI.
+  Formatting and Clippy also passed.
+- Native GTK smoke tests passed at 100% and 200% scaling. The tests opened the
+  shared panes, jumped to dates with Persian digits, saved a note, switched
+  languages and delivered an escaped reminder through a synthetic service on a
+  private D-Bus session. The notification action opened the corresponding day.
+- Under Xfwm4 on virtual X11, all 22 desktop checks passed, including double-click,
+  drag and position persistence, Show Desktop, reset, and single-instance quit.
+  The compact widget measured 320 × 236 logical pixels.
+- The Debian 13 amd64 package was extracted and run from an unrelated working
+  directory. The binary loaded its packaged data and reused one calendar
+  window for CLI routes at both 100% and 200% scaling. The calendar validator
+  reported 365 mapped days, 305 occasions and 26 holiday dates with no issues.
+- The default widget-only process used about 33.5 MiB RSS and 0.01 seconds
+  of CPU over a 60-second idle interval on virtual X11.
+- The checks cover virtual X11 and an extracted package. A system install,
+  physical display hotplug and a Wayland session remain unverified.
+
+
 The original 0.1.0 tests were performed on Linux Mint 22.3 Xfce/X11 with Python 3.12.3, GTK 3.24.41,
 PyGObject 3.48.2, Cairo 1.25.1, Xfwm4 4.18.0, Fontconfig 2.15.0 and Poppler 24.02.0.
 Only application window captures belong in docs/screenshots.

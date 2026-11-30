@@ -27,7 +27,12 @@ with tempfile.TemporaryDirectory(prefix="rooz-resource-") as tmp:
             [str(ROOT / "scripts/dev-run.sh"), "--widget"], env=env, stdout=log, stderr=log
         )
         try:
-            time.sleep(5)
+            deadline = time.monotonic() + 90
+            while not os.readlink(f"/proc/{proc.pid}/exe").endswith("/rooz"):
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Roozlet did not start")
+                time.sleep(0.1)
+            time.sleep(2)
             start = reading(proc.pid)
             samples = [start]
             for _ in range(12):
@@ -37,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix="rooz-resource-") as tmp:
             elapsed = end["monotonic"] - start["monotonic"]
             cpu_seconds = (end["cpu_ticks"] - start["cpu_ticks"]) / os.sysconf("SC_CLK_TCK")
             report = {
-                "context": "Mint 22.3 Xfce X11; real widget only, default theme/font/scale, temporary XDG profile",
+                "context": "Widget only, default theme/font/scale, temporary XDG profile",
                 "duration_seconds": round(elapsed, 2),
                 "cpu_seconds": round(cpu_seconds, 4),
                 "cpu_percent_one_core": round(cpu_seconds / elapsed * 100, 3),
@@ -47,7 +52,8 @@ with tempfile.TemporaryDirectory(prefix="rooz-resource-") as tmp:
                 "rss_max_kib": max(x["rss_kib"] for x in samples),
                 "limitations": "One minute is not an endurance or overnight/resume test.",
             }
-            (ROOT / "docs/resource-check.json").write_text(json.dumps(report, indent=2) + "\n")
+            (ROOT / "dist").mkdir(exist_ok=True)
+            (ROOT / "dist/resource-check.json").write_text(json.dumps(report, indent=2) + "\n")
             print(json.dumps(report, indent=2))
         finally:
             subprocess.run(

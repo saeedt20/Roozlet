@@ -8,8 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN = ROOT / "scripts/dev-run.sh"
-OUT = ROOT / "docs/screenshots"
-OUT.mkdir(exist_ok=True)
+OUT = ROOT / "dist/desktop-check"
+OUT.mkdir(exist_ok=True, parents=True)
 checks = []
 succeeded = False
 
@@ -20,7 +20,10 @@ def run(*args):
 
 def windows():
     result = []
-    for line in run("wmctrl", "-lG").splitlines():
+    listing = subprocess.run(["wmctrl", "-lG"], capture_output=True, text=True)
+    if listing.returncode and "Cannot get client list properties" not in listing.stderr:
+        listing.check_returncode()
+    for line in listing.stdout.splitlines():
         fields = line.split(None, 7)
         if len(fields) == 8 and (fields[7].startswith("Roozlet ·") or fields[7].startswith("روزلت ·")):
             pid_property = run("xprop", "-id", fields[0], "_NET_WM_PID")
@@ -61,6 +64,7 @@ def check(name, condition):
 
 
 def capture(window, name):
+    time.sleep(0.3)
     subprocess.run(["import", "-window", window["id"], str(OUT / name)], check=True)
 
 
@@ -159,7 +163,7 @@ with tempfile.TemporaryDirectory(prefix="rooz-desktop-") as tmp:
         card = wait_for("روزلت · ویجت")
         check("default card 320 × 236", (card["w"], card["h"]) == (320, 236))
         check("widget-only initial launch", len(windows()) == 1)
-        capture(card, "v0.4.2-card-fa-dark.png")
+        capture(card, "rust-card-fa-dark.png")
         click(card["x"] + 250, card["y"] + 82, times=2)
         calendar = wait_for("روزلت · تقویم")
         check("native double-click opens month", True)
@@ -170,14 +174,14 @@ with tempfile.TemporaryDirectory(prefix="rooz-desktop-") as tmp:
         check("repeated double-click reuses calendar", wait_for("روزلت · تقویم")["id"] == calendar["id"])
         cli("--calendar")
         check("CLI calendar reuses window", wait_for("روزلت · تقویم")["id"] == calendar["id"])
-        capture(calendar, "v0.4.2-calendar-fa-dark.png")
+        capture(calendar, "rust-calendar-fa-dark.png")
         subprocess.run(["wmctrl", "-ic", calendar["id"]], check=True)
         time.sleep(0.3)
         check("closing month preserves card", len(windows()) == 1)
         click(card["x"] + 22, card["y"] + 22)
         settings = wait_for("روزلت · تنظیمات")
         check("native gear opens settings only", len(windows()) == 2)
-        capture(settings, "v0.4.2-settings-fa-dark.png")
+        capture(settings, "rust-settings-fa-dark.png")
         key("Escape")
         time.sleep(0.2)
         check("Escape returns to calendar", wait_for("روزلت · تقویم")["id"] == calendar["id"])
@@ -233,12 +237,12 @@ with tempfile.TemporaryDirectory(prefix="rooz-desktop-") as tmp:
         proc = subprocess.Popen([str(RUN), "--calendar"], env=env, stdout=stream, stderr=stream)
         card = wait_for("Roozlet · Widget")
         calendar = wait_for("Roozlet · Calendar")
-        capture(card, "v0.4.2-card-en-light.png")
-        capture(calendar, "v0.4.2-calendar-en-light.png")
+        capture(card, "rust-card-en-light.png")
+        capture(calendar, "rust-calendar-en-light.png")
         check("language/digits/theme persist after restart", True)
         cli("--settings")
         settings = wait_for("Roozlet · Settings")
-        capture(settings, "v0.4.2-settings-en-light.png")
+        capture(settings, "rust-settings-en-light.png")
         check("settings reuses calendar window", settings["id"] == calendar["id"] and len(windows()) == 2)
         key("Escape")
         check("English Escape returns to calendar", wait_for("Roozlet · Calendar")["id"] == calendar["id"])
@@ -257,12 +261,12 @@ with tempfile.TemporaryDirectory(prefix="rooz-desktop-") as tmp:
         x11.XCloseDisplay(display)
         stream.close()
         errors = log.read_text()
-        if "Traceback" in errors:
+        if re.search(r"Traceback|panicked at|Gtk-(WARNING|CRITICAL)", errors):
             raise AssertionError(errors)
-        (ROOT / "docs/desktop-check.json").write_text(
+        (OUT / "desktop-check.json").write_text(
             json.dumps(
                 {
-                    "session": "Mint 22.3 Xfce X11",
+                    "session": "X11 with an EWMH-compatible window manager",
                     "checks": checks,
                     "status": "passed" if succeeded else "failed",
                     "count": len(checks),

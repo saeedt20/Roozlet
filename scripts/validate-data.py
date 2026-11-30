@@ -1,8 +1,7 @@
 #!/usr/bin/python3
-import sys
+"""Run the same validation as the installed Roozlet binary."""
+import subprocess
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from rooz.app import main
-
-raise SystemExit(main(["--check-data"]))
+root = Path(__file__).resolve().parents[1]
+raise SystemExit(subprocess.call([str(root / "scripts/dev-run.sh"), "--check-data"]))

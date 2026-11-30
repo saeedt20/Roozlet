@@ -1,43 +1,74 @@
 #!/usr/bin/python3
-"""Deterministic rootless staging, also used by standard debhelper rules."""
+"""Stage Roozlet and build a native Debian package as an ordinary user."""
 
-import argparse, gzip, hashlib, os, re, shutil, subprocess, sys, tempfile
+import argparse
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-from rooz import __version__
-
-VERSION = __version__ + "-1"
+APP_VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
 
 
-def stage(dest):
+def command(*args):
+    return subprocess.check_output(args, cwd=ROOT, text=True).strip()
+
+
+def copy_crate_licenses(dest):
+    host = next(line.split()[1] for line in command("rustc", "-vV").splitlines() if line.startswith("host:"))
+    metadata = json.loads(command(
+        "cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--filter-platform", host
+    ))
+    notices = []
+    for package in sorted(metadata["packages"], key=lambda record: (record["name"], record["version"])):
+        if package["source"] is None:
+            continue
+        name = f'{package["name"]}-{package["version"]}'
+        notices.append(f'{name}: {package["license"] or "See accompanying license"}')
+        folder = Path(package["manifest_path"]).parent
+        files = [path for path in folder.iterdir() if path.is_file()
+                 and path.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE"))]
+        if package["license_file"]:
+            files.append(folder / package["license_file"])
+        for path in set(files):
+            target = dest / name / path.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "DEPENDENCIES").write_text("\n".join(notices) + "\n")
+
+
+def stage(dest, binary):
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
-    package = dest / "usr/share/rooz/rooz"
-    shutil.copytree(ROOT / "src/rooz", package, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    shutil.copytree(ROOT / "data/calendars", package / "data/calendars")
-    shutil.copytree(ROOT / "data/fonts", package / "data/fonts")
-    shutil.copytree(ROOT / "data/themes", package / "data/themes")
     launcher = dest / "usr/bin/rooz"
     launcher.parent.mkdir(parents=True, exist_ok=True)
-    launcher.write_text(
-        '#!/usr/bin/python3\nimport sys\nfrom pathlib import Path\nsys.dont_write_bytecode = True\nsys.path.insert(0, str(Path(__file__).resolve().parents[1] / "share/rooz"))\nfrom rooz.app import main\nraise SystemExit(main())\n'
-    )
+    shutil.copyfile(binary, launcher)
     launcher.chmod(0o755)
+    resources = dest / "usr/share/rooz"
+    for name in ["calendars", "fonts", "themes"]:
+        shutil.copytree(ROOT / "data" / name, resources / name, dirs_exist_ok=True)
     for source, target in [
         ("data/rooz.desktop", "usr/share/applications/rooz.desktop"),
         ("data/icons/rooz.svg", "usr/share/icons/hicolor/scalable/apps/rooz.svg"),
         ("debian/copyright", "usr/share/doc/rooz/copyright"),
     ]:
-        p = dest / target
-        p.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / source, p)
+        path = dest / target
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / source, path)
     doc = dest / "usr/share/doc/rooz"
     for name in ["README.md", "README.fa.md", "THIRD_PARTY_NOTICES.md", "LICENSE"]:
         shutil.copyfile(ROOT / name, doc / name)
     for name in ["DATA_SOURCES.md", "DESIGN.md", "TESTING.md", "RELEASING.md"]:
         shutil.copyfile(ROOT / "docs" / name, doc / name)
+    copy_crate_licenses(doc / "rust-licenses")
     (doc / "changelog.Debian.gz").write_bytes(
         gzip.compress((ROOT / "debian/changelog").read_bytes(), mtime=0)
     )
@@ -46,35 +77,41 @@ def stage(dest):
     man.write_bytes(gzip.compress((ROOT / "data/rooz.1").read_bytes(), mtime=0))
 
 
-def build():
-    changelog = (ROOT / "debian/changelog").read_text()
-    if not changelog.startswith(f"rooz ({VERSION})"):
-        raise SystemExit("Version mismatch")
+def build(binary):
+    version = command("dpkg-parsechangelog", "-S", "Version")
+    if version.rsplit("-", 1)[0] != APP_VERSION:
+        raise SystemExit("Cargo and Debian versions differ")
     metadata = (ROOT / "debian/control").read_text()
     maintainer = re.search(r"^Maintainer: (.+)$", metadata, re.MULTILINE).group(1)
     homepage = re.search(r"^Homepage: (.+)$", metadata, re.MULTILINE).group(1)
+    arch = command("dpkg", "--print-architecture")
+    library_deps = command("dpkg-shlibdeps", "-O", f"-e{binary}").removeprefix("shlibs:Depends=")
+    depends = f"{library_deps}, tzdata"
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    artifact = dist / f"roozlet_{VERSION}_all.deb"
+    artifact = dist / f"roozlet_{version}_{arch}.deb"
+    epoch = int(os.environ.get("SOURCE_DATE_EPOCH", command("dpkg-parsechangelog", "-S", "Timestamp")))
     with tempfile.TemporaryDirectory(prefix="rooz-build-") as tmp:
         dest = Path(tmp)
-        stage(dest)
+        stage(dest, binary)
         control = dest / "DEBIAN"
         control.mkdir()
-        deps = "python3 (>= 3.9), python3-gi, python3-cairo, python3-gi-cairo, gir1.2-gtk-3.0, tzdata, libfontconfig1"
         size = sum(p.stat().st_size for p in dest.rglob("*") if p.is_file())
         (control / "control").write_text(
-            f"Package: rooz\nVersion: {VERSION}\nArchitecture: all\nSection: utils\nPriority: optional\nMaintainer: {maintainer}\nHomepage: {homepage}\nDepends: {deps}\nInstalled-Size: {(size + 1023) // 1024}\nDescription: compact offline Persian calendar for Xfce\n Roozlet displays three calendars with bilingual settings and offline Iranian holidays.\n"
+            f"Package: rooz\nVersion: {version}\nArchitecture: {arch}\nSection: utils\nPriority: optional\n"
+            f"Maintainer: {maintainer}\nHomepage: {homepage}\nDepends: {depends}\n"
+            f"Installed-Size: {(size + 1023) // 1024}\n"
+            "Description: compact offline Persian calendar for Xfce\n"
+            " Roozlet displays three calendars with bilingual settings and offline Iranian holidays.\n"
         )
         md5 = []
-        for p in sorted(dest.rglob("*")):
-            if p.is_file() and control not in p.parents:
-                md5.append(f"{hashlib.md5(p.read_bytes()).hexdigest()}  {p.relative_to(dest)}")
+        for path in sorted(dest.rglob("*")):
+            if path.is_file() and control not in path.parents:
+                md5.append(f"{hashlib.md5(path.read_bytes()).hexdigest()}  {path.relative_to(dest)}")
         (control / "md5sums").write_text("\n".join(md5) + "\n")
-        epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1791633600"))
-        for p in dest.rglob("*"):
-            os.utime(p, (epoch, epoch))
-            p.chmod(0o755 if p.is_dir() or p == dest / "usr/bin/rooz" else 0o644)
+        for path in dest.rglob("*"):
+            os.utime(path, (epoch, epoch))
+            path.chmod(0o755 if path.is_dir() or path == dest / "usr/bin/rooz" else 0o644)
         os.utime(dest, (epoch, epoch))
         dest.chmod(0o755)
         subprocess.run(
@@ -82,14 +119,14 @@ def build():
             check=True,
             env={**os.environ, "SOURCE_DATE_EPOCH": str(epoch)},
         )
-    (dist / "SHA256SUMS").write_text(
-        f"{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n"
-    )
+    (dist / "SHA256SUMS").write_text(f"{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n")
     print(artifact)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--stage")
+    parser.add_argument("--binary", required=True, type=Path)
+    parser.add_argument("--stage", type=Path)
     args = parser.parse_args()
-    stage(args.stage) if args.stage else build()
+    binary = args.binary.resolve(strict=True)
+    stage(args.stage, binary) if args.stage else build(binary)

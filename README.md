@@ -15,7 +15,7 @@
   <a href="https://github.com/saeedt20/Roozlet/actions/workflows/ci.yml">
     <img src="https://github.com/saeedt20/Roozlet/actions/workflows/ci.yml/badge.svg" alt="Build and tests">
   </a>
-  <img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat&logo=python&logoColor=white" alt="Python 3.9+">
+  <img src="https://img.shields.io/badge/Rust-1.85%2B-222222?style=flat&logo=rust&logoColor=white" alt="Rust 1.85+">
   <img src="https://img.shields.io/badge/GTK-3-4A86CF?style=flat" alt="GTK 3">
   <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)-2284F2?style=flat" alt="Xfce X11">
   <a href="LICENSE">
@@ -37,7 +37,7 @@
 
 **Roozlet** keeps **Persian (Solar Hijri)**, **Gregorian**, and **verified Iranian Hijri** dates together on a lightweight desktop card (`320 × 236` logical px). Double-click the card to open a full month calendar with Iranian occasions, statutory public holidays, instant offline search, private notes, and optional desktop reminders.
 
-Built natively with **Python 3 + GTK 3** for **Linux Mint 22.3 (Xfce / X11)**, Roozlet works completely offline with bundled **Vazirmatn** fonts and zero accounts, telemetry, or runtime network calls.
+Built with **Rust and GTK 3** for **Xfce on X11**, Roozlet works offline with bundled **Vazirmatn** fonts. It preserves the existing `rooz` command, preferences, SQLite entries, and reminder history.
 
 > [!NOTE]
 > The visible branding is **Roozlet / روزلت**, while the CLI command and Debian package name remain **`rooz`** so existing installations upgrade cleanly. Roozlet targets **Xfce on X11**; Wayland has not been validated.
@@ -51,10 +51,10 @@ Built natively with **Python 3 + GTK 3** for **Linux Mint 22.3 (Xfce / X11)**, R
   </tr>
   <tr>
     <td align="center">
-      <img src="docs/screenshots/v0.4.1-card-autumn-fa.png" alt="Persian autumn desktop card" width="320">
+      <img src="docs/screenshots/rust-card-fa-dark.png" alt="Persian autumn desktop card" width="320">
     </td>
     <td align="center">
-      <img src="docs/screenshots/v0.4.1-calendar-fa.png" alt="Persian dark month calendar" width="540">
+      <img src="docs/screenshots/rust-calendar-fa-dark.png" alt="Persian dark month calendar" width="540">
     </td>
   </tr>
 </table>
@@ -69,10 +69,10 @@ Built natively with **Python 3 + GTK 3** for **Linux Mint 22.3 (Xfce / X11)**, R
     </tr>
     <tr>
       <td align="center">
-        <img src="docs/screenshots/v0.4.0-calendar-en-light.png" alt="English light month calendar" width="440">
+        <img src="docs/screenshots/rust-calendar-en-light.png" alt="English light month calendar" width="440">
       </td>
       <td align="center">
-        <img src="docs/screenshots/v0.4.1-settings-fa.png" alt="Unified settings inside the calendar window" width="440">
+        <img src="docs/screenshots/rust-settings-en-light.png" alt="Unified settings inside the calendar window" width="440">
       </td>
     </tr>
     <tr>
@@ -98,7 +98,7 @@ Built natively with **Python 3 + GTK 3** for **Linux Mint 22.3 (Xfce / X11)**, R
   </table>
 </details>
 
-*All screenshots are native GTK 3 captures from an isolated X11 session. Personal entries shown are synthetic demo records.*
+*The card, month calendar, and Settings captures show the Rust application on virtual X11. Search, notes, and the spring card show earlier releases. Personal entries in screenshots are synthetic.*
 
 ## Features
 
@@ -124,7 +124,9 @@ Built natively with **Python 3 + GTK 3** for **Linux Mint 22.3 (Xfce / X11)**, R
 
 ## Installation
 
-### Install on Linux Mint / Ubuntu / Debian
+### Install the published 0.4.2 release
+
+The published 0.4.2 package uses the previous Python implementation. For the Rust build, see [Build from Source](#build-from-source).
 
 Download **[`roozlet_0.4.2-1_all.deb`](https://github.com/saeedt20/Roozlet/releases/download/v0.4.2/roozlet_0.4.2-1_all.deb)** from the [latest release](https://github.com/saeedt20/Roozlet/releases/latest), then run in your download directory:
 
@@ -236,8 +238,10 @@ See [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) for verification methodology,
 ```sh
 git clone https://github.com/saeedt20/Roozlet.git
 cd Roozlet
-sudo apt install git python3 python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 tzdata libfontconfig1
+sudo apt install build-essential pkg-config libgtk-3-dev libfontconfig-dev libsqlite3-dev python3 dpkg-dev
 ```
+
+Install Rust 1.85 or later with [rustup](https://rustup.rs/). Python 3.11 or later runs packaging and calendar-data maintenance scripts. The desktop runtime is the compiled Rust program.
 
 ### 2. Run, Test & Validate
 
@@ -246,26 +250,34 @@ sudo apt install git python3 python3-gi python3-cairo python3-gi-cairo gir1.2-gt
 ./scripts/dev-run.sh --calendar
 
 # Run unit & logic tests
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+cargo test --locked
 
 # Validate bundled calendar datasets
-python3 scripts/validate-data.py
+./scripts/dev-run.sh --check-data
 
-# Run native GTK smoke tests (requires a graphical display or xvfb-run)
-./scripts/test-gui.sh
+# Run native GTK checks in a virtual X11 session (install xvfb, xauth, and dbus-x11)
+xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ```
 
-### 3. Build a Reproducible `.deb` Package
+### 3. Build a `.deb` Package
 
 ```sh
 ./scripts/build-deb.sh
 ```
 
-The rootless package build writes the `.deb` and checksums to `dist/`. See [`docs/RELEASING.md`](docs/RELEASING.md) for source archive generation and release verification, and [`docs/TESTING.md`](docs/TESTING.md) for the complete validation record.
+The rootless build writes `dist/roozlet_0.4.2-2_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. To install the package on the build system, first stop the running instance:
+
+```sh
+rooz --quit
+sudo apt install "./dist/roozlet_0.4.2-2_$(dpkg --print-architecture).deb"
+rooz --calendar
+```
+
+See [`docs/RELEASING.md`](docs/RELEASING.md) for source archive generation and release verification, and [`docs/TESTING.md`](docs/TESTING.md) for the complete validation record.
 
 ## Documentation & License
 
 - **Guides:** [`Personal Entries & Reminders`](docs/PERSONAL.md) · [`Calendar Data & Provenance`](docs/DATA_SOURCES.md) · [`Interface Architecture (0.4.1)`](docs/UI_0.4.1.md) · [`Changelog`](CHANGELOG.md)
 - **Engineering:** [`Development Rules`](AGENTS.md) · [`Build Spec`](docs/BUILD_SPEC.md) · [`Testing Record`](docs/TESTING.md) · [`Releasing`](docs/RELEASING.md) · [`Third-Party Notices`](THIRD_PARTY_NOTICES.md)
 
-Original application code, seasonal artwork, and documentation are licensed under the **[MIT License](LICENSE)**, copyright © 2026 Saeed Taheri. Bundled libraries (`jdatetime`, `jalali-core`) and **Vazirmatn** fonts retain their respective licenses; calendar facts credit the University of Tehran Calendar Center. Roozlet is an independent project and is not affiliated with Linux Mint.
+Original application code, seasonal artwork, and documentation are licensed under the **[MIT License](LICENSE)**, copyright © 2026 Saeed Taheri. The **Vazirmatn** fonts and Rust dependencies retain their respective licenses; calendar facts credit the University of Tehran Calendar Center. Roozlet is an independent project and is not affiliated with Linux Mint.

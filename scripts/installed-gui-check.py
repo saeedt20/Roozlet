@@ -3,11 +3,6 @@
 
 import argparse, json, os, re, subprocess, tempfile, time
 from pathlib import Path
-import gi
-
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-from gi.repository import Gtk, Gdk
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -19,7 +14,10 @@ if not launcher.is_file():
 
 def windows(pid):
     items = []
-    for line in subprocess.check_output(["wmctrl", "-lG"], text=True).splitlines():
+    listing = subprocess.run(["wmctrl", "-lG"], capture_output=True, text=True)
+    if listing.returncode and "Cannot get client list properties" not in listing.stderr:
+        listing.check_returncode()
+    for line in listing.stdout.splitlines():
         f = line.split(None, 7)
         if len(f) != 8 or not f[7].startswith(("Roozlet ·", "روزلت ·")):
             continue
@@ -30,6 +28,7 @@ def windows(pid):
     return items
 
 
+(ROOT / "dist").mkdir(exist_ok=True)
 reports = []
 with tempfile.TemporaryDirectory(prefix="rooz-installed-gui-") as tmp:
     env = {
@@ -59,11 +58,11 @@ with tempfile.TemporaryDirectory(prefix="rooz-installed-gui-") as tmp:
                 if scale == "2":
                     time.sleep(.3)
                     subprocess.run(
-                        ["import", "-window", card[0], str(ROOT / "docs/screenshots/v0.4.2-installed-card-fa-dark-2x.png")],
+                        ["import", "-window", card[0], str(ROOT / "dist/rust-installed-card-fa-dark-2x.png")],
                         check=True,
                     )
                     subprocess.run(
-                        ["import", "-window", cal[0], str(ROOT / "docs/screenshots/v0.4.2-installed-calendar-fa-dark-2x.png")],
+                        ["import", "-window", cal[0], str(ROOT / "dist/rust-installed-calendar-fa-dark-2x.png")],
                         check=True,
                     )
                 for command, title in (("--settings", "روزلت · تنظیمات"), ("--search", "روزلت · جستجو"),
@@ -97,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix="rooz-installed-gui-") as tmp:
                     stderr=subprocess.DEVNULL,
                 )
                 proc.wait(timeout=5)
-            assert "Traceback" not in Path(tmp + "/app.log").read_text(), Path(tmp + "/app.log").read_text()
-(ROOT / "dist").mkdir(exist_ok=True)
-(ROOT / "dist/installed-gui-check-0.4.2.json").write_text(json.dumps(reports, indent=2) + "\n")
+            errors = Path(tmp + "/app.log").read_text()
+            assert not re.search(r"Traceback|panicked at|Gtk-(WARNING|CRITICAL)", errors), errors
+(ROOT / "dist/installed-gui-check.json").write_text(json.dumps(reports, indent=2) + "\n")
 print(json.dumps(reports, indent=2))

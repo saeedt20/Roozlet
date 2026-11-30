@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Port the desktop widget, calendar, search, preferences, and reminders to Rust and GTK 3.
+- Preserve existing preferences, personal databases, annual calendar data, and CLI commands.
+- Build native Debian packages for the target architecture.
+
 ## 0.4.2 — 2026-10-28
 
 - Archive only tracked release files; exclude symbolic links and private database files.

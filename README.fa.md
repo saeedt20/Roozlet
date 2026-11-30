@@ -98,6 +98,8 @@
 
 ## نصب، اجرا و ساخت
 
+کد فعلی برنامه با Rust و GTK 3 نوشته شده است و همان تنظیمات، یادداشت‌ها و سابقهٔ اعلان‌ها را می‌خواند. بستهٔ منتشرشدهٔ ۰٫۴٫۲ از پیاده‌سازی پیشین استفاده می‌کند.
+
 بسته را از [آخرین انتشار](https://github.com/saeedt20/Roozlet/releases/latest)
 بارگیری کنید و فرمان زیر را در پوشهٔ فایل بارگیری‌شده اجرا کنید.
 
@@ -113,13 +115,18 @@ rooz --personal
 rooz --reset-position
 ```
 
+برای ساخت نسخهٔ Rust، به Rust 1.85 یا بالاتر نیاز دارید. Python 3.11 یا بالاتر فقط برای اسکریپت‌های بسته‌بندی و آماده‌سازی داده لازم است.
+
 ```sh
+sudo apt install build-essential pkg-config libgtk-3-dev libfontconfig-dev libsqlite3-dev python3 dpkg-dev
 ./scripts/dev-run.sh --calendar
-PYTHONPATH=src python3 -m unittest discover -s tests -v
-python3 scripts/validate-data.py
-./scripts/test-gui.sh
+cargo test --locked
+./scripts/dev-run.sh --check-data
+xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
+
+برای آزمون گرافیکی به بسته‌های `xvfb`، `xauth` و `dbus-x11` نیاز است. بستهٔ بومی در پوشهٔ `dist/` با نام `roozlet_0.4.2-2_<architecture>.deb` ساخته می‌شود.
 
 کلیک راست، تنظیمات و کپی تاریخ را باز می‌کند. سربرگ کارت را برای جابه‌جایی بکشید.
 بستن پنجرهٔ ماهانه، کارت را نمی‌بندد. `rooz --quit` برنامه را کامل می‌بندد.

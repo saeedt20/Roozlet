@@ -1,26 +1,21 @@
 # Third-party materials
 
-* **jdatetime 5.2.0** — Milad Rastian, PSF license. Unmodified pure-Python source
-  from https://github.com/slashmili/jdatetime/tree/v5.2.0 is included in
-  `src/rooz/_vendor/jdatetime/`. Its original LICENSE and the PSF license text
-  accompany the library. This version supports Python >=3.9 and has one required
-  dependency, jalali-core. Rooz does not use its optional greenlet integration.
-* **jalali-core 1.0.0** — Roozbeh Pournader, Mohammad Toossi and Parspooyesh
-  Fanavar, LGPL 2.1 or later. Complete unmodified source and LGPL text in
-  `src/rooz/_vendor/`. Upstream: https://github.com/slashmili/jalali-core/tree/v1.0.0.
-  Python source remains replaceable, including in the installed private directory.
 * **Vazirmatn 33.003** — Saber Rastikerdar, SIL OFL 1.1. Regular, Medium and
   SemiBold static TTFs are unmodified standard Latin/Persian fonts. Font license:
   `data/fonts/vazirmatn/OFL.txt`. https://github.com/rastikerdar/vazirmatn/tree/v33.003.
 * **Iranian calendar facts** — University of Tehran Calendar Center, final 1405
-  annual calendar. Rooz distributes normalized date/occasion facts and its own
+  annual calendar and official 1350–1450 leap-year markings. Rooz distributes normalized date/occasion facts and its own
   concise translations, not a copy of the PDF or a license to the website.
   Exact source, revision, checksum, extraction repairs and coverage are recorded
   in `docs/DATA_SOURCES.md` and the annual JSON. No community event repository
   was incorporated; it was inspected and rejected because it conflated Fridays
   with statutory holidays and omitted coincident religious occasions.
-* GTK, PyGObject, Cairo, Pango, Fontconfig and timezone data are system packages,
-  declared as Debian dependencies. They are not copied into Rooz.
+* GTK 3, Cairo, Pango, Fontconfig, SQLite and system timezone data are shared
+  system dependencies.
+* Rust crates and their versions are recorded in `Cargo.lock`. The Debian
+  package includes their license notices in `/usr/share/doc/rooz/rust-licenses/`.
+  `chrono-tz` supplies the IANA rules for Asia/Tehran; Roozlet uses the local
+  system zone when that option is selected.
 
 Original application code and documentation are MIT licensed, copyright
 2026 Saeed Taheri; see `LICENSE`. The materials above retain their own licenses

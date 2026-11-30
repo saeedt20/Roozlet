@@ -17,7 +17,9 @@ resolved before obtaining the actual 17-page PDF; no HTML error page was used.
 
 * Gregorian, Persian and Iranian Hijri columns were extracted independently for
   **every day**, with explicit month/year changes and ditto marks resolved.
-  Production jdatetime was not used to generate those expected mappings.
+  The mapping was transcribed independently from the final annual calendar.
+  Rust Shamsi conversion anchors 1405-01-01 to 2026-03-21 and counts year
+  lengths using the separately sourced leap markings for 1350–1450.
 * Vector table boundaries from Poppler SVG constrain each extraction cell.
   This avoids assigning wrapped event lines to neighboring dates.
 * All 189 nonempty main-table occasion cells and 93 appendix cells are represented.

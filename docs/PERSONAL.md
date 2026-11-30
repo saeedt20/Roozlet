@@ -96,7 +96,7 @@ restarting, since no application can guarantee durable deduplication after a fai
 database write.
 
 Protocol reference: https://specifications.freedesktop.org/notification/latest-single/.
-SQLite transaction reference: https://docs.python.org/3.12/library/sqlite3.html.
+SQLite transaction reference: https://sqlite.org/lang_transaction.html.
 
 ## Storage, upgrade and backup
 
@@ -113,7 +113,6 @@ SQLite's backup API. Source/publication archives exclude SQLite databases and
 journal/WAL/SHM files. Published screenshots and reports contain synthetic test
 records only.
 
-Schema 1 separates editable entries from occurrence completion/delivery state,
-with transactions and foreign keys. No new Python package dependency is needed.
-CLI identity, XDG preference/autostart paths, widget geometry, Vazirmatn, seasonal
-motion and the bounded About/Credits UI from 0.3.1 remain intact.
+Schema 1 separates editable entries from occurrence completion and delivery
+state. The Rust application opens the existing SQLite file at the same path
+and keeps prior entries, deletions, completion and delivery history.

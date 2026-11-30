@@ -1,3 +1,10 @@
+rooz (0.4.2-2) unstable; urgency=medium
+
+  * Build the native Rust and GTK 3 application for the host architecture.
+  * Retain the rooz command, preferences, personal database and annual calendar data.
+
+ -- Saeed Taheri <132300919+saeedt20@users.noreply.github.com>  Mon, 30 Nov 2026 20:30:00 +0000
+
 rooz (0.4.2-1) unstable; urgency=medium
 
   * Exclude untracked private files and symlinks from release source archives.
