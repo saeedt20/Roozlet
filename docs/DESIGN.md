@@ -1,3 +1,11 @@
+## Reading direction
+
+Roozlet applies Persian RTL or English LTR to its GTK process. GTK mirrors the
+desktop's configured window button layout, native menus, and dialog actions.
+The calendar week begins at the leading edge with Saturday. The compact
+card uses physical coordinates for its three calendar columns, and English
+license text uses its own reading direction.
+
 > **0.4.0 update:** Native search and personal-entry flows are implemented as specified in [PERSONAL.md](PERSONAL.md), with separate personal markers and optional desktop notifications. The compact widget dimensions and existing seasonal styles are preserved.
 
 # Version 0.3 interface

@@ -7,6 +7,7 @@ use crate::{
     personal::Store,
     ui::{
         card::Card,
+        direction,
         shell::{Shell, View},
         theme,
     },
@@ -152,6 +153,8 @@ pub struct App {
 impl App {
     fn new(application: &gtk::Application) -> Result<Rc<Self>> {
         let (config, recovered) = Config::load(&Config::path())?;
+        // GTK's internal title-bar buttons and popup controls use the process default.
+        gtk::Widget::set_default_direction(direction(Locale::from(&config)));
         let now = civil_day(&config.timezone, Utc::now());
         let personal = match Store::open(&Store::path()) {
             Ok(store) => Some(store),
@@ -270,10 +273,14 @@ impl App {
             self.shell.refresh(self);
             return;
         }
-        let locale_changed = next.language != old_language || next.digits != old_digits;
+        let language_changed = next.language != old_language;
+        let locale_changed = language_changed || next.digits != old_digits;
         let day = civil_day(&next.timezone, Utc::now());
         let day_changed = self.today.replace(day) != day;
         self.config.replace(next);
+        if language_changed {
+            gtk::Widget::set_default_direction(direction(self.locale()));
+        }
         if locale_changed {
             self.shell.invalidate_preferences();
         }
@@ -334,9 +341,11 @@ impl App {
             Some(parent),
             gtk::DialogFlags::MODAL,
             gtk::MessageType::Error,
-            gtk::ButtonsType::Close,
+            gtk::ButtonsType::None,
             message,
         );
+        dialog.add_button(self.locale().t("close"), gtk::ResponseType::Close);
+        dialog.set_default_response(gtk::ResponseType::Close);
         dialog.connect_response(|dialog, _| {
             // No further access to this transient is needed after its response.
             unsafe {
@@ -398,11 +407,106 @@ mod tests {
         list
     }
 
+    fn window_buttons(window: &gtk::ApplicationWindow) -> Vec<(i32, &'static str)> {
+        fn collect(
+            widget: &gtk::Widget,
+            window: &gtk::ApplicationWindow,
+            buttons: &mut Vec<(i32, &'static str)>,
+        ) {
+            let style = widget.style_context();
+            if style.has_class("titlebutton") {
+                for name in ["close", "maximize", "minimize"] {
+                    if style.has_class(name) {
+                        if let Some((x, _)) = widget.translate_coordinates(window, 0, 0) {
+                            buttons.push((x, name));
+                        }
+                    }
+                }
+            }
+            if let Some(container) = widget.downcast_ref::<gtk::Container>() {
+                container.forall(|child| collect(child, window, buttons));
+            }
+        }
+        let mut buttons = Vec::new();
+        collect(&window.titlebar().unwrap(), window, &mut buttons);
+        buttons.sort_unstable();
+        buttons
+    }
+
+    fn check_window_buttons(window: &gtk::ApplicationWindow, rtl: bool) {
+        iterate_until(|| {
+            let buttons = window_buttons(window);
+            buttons.len() == 3
+                && buttons.windows(2).all(|pair| pair[0].0 < pair[1].0)
+                && buttons
+                    .iter()
+                    .all(|(x, _)| (*x < window.allocated_width() / 2) == rtl)
+        });
+        let order: Vec<_> = window_buttons(window)
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect();
+        let expected = if rtl {
+            ["close", "maximize", "minimize"]
+        } else {
+            ["minimize", "maximize", "close"]
+        };
+        assert_eq!(order, expected);
+    }
+
+    fn check_direction(root: &gtk::Widget, expected: gtk::TextDirection) {
+        for widget in widgets(root) {
+            let direction = if widget.style_context().has_class("license-body") {
+                gtk::TextDirection::Ltr
+            } else {
+                expected
+            };
+            assert_eq!(widget.direction(), direction, "{}", widget.type_());
+            let popup = widget
+                .downcast_ref::<gtk::MenuButton>()
+                .and_then(gtk::prelude::MenuButtonExt::popup)
+                .map(|menu| menu.upcast())
+                .or_else(|| {
+                    widget
+                        .downcast_ref::<gtk::MenuItem>()
+                        .and_then(|item| item.submenu())
+                });
+            if let Some(popup) = popup {
+                check_direction(&popup, expected);
+            }
+        }
+    }
+
+    fn check_week_order(root: &gtk::Widget, loc: Locale) {
+        let find_day = |weekday| {
+            widgets(root)
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+                .find(|label| label.text() == loc.weekday(weekday, true))
+                .unwrap()
+        };
+        let saturday = find_day(chrono::Weekday::Sat);
+        let friday = find_day(chrono::Weekday::Fri);
+        let positions = || {
+            Some((
+                saturday.translate_coordinates(root, 0, 0)?.0,
+                friday.translate_coordinates(root, 0, 0)?.0,
+            ))
+        };
+        iterate_until(|| positions().is_some_and(|(sat, fri)| sat != fri));
+        let (sat, fri) = positions().unwrap();
+        assert_eq!(sat > fri, loc.rtl);
+    }
+
     #[test]
     #[ignore = "requires an isolated graphical display, XDG profile and D-Bus session"]
     fn gtk_smoke() {
         assert_eq!(std::env::var("ROOZ_GUI_TESTS").as_deref(), Ok("1"));
         gtk::init().unwrap();
+        gtk::Widget::set_default_direction(gtk::TextDirection::Ltr);
+        gtk::Settings::default()
+            .unwrap()
+            .set_property("gtk-decoration-layout", ":minimize,maximize,close");
         let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
         let ready = Arc::new(AtomicBool::new(false));
         let acquired = ready.clone();
@@ -473,6 +577,22 @@ mod tests {
             Some("appearance")
         );
         iterate_until(|| appearance.visible_child().unwrap().is_mapped());
+        check_window_buttons(&view, true);
+        check_direction(&view.titlebar().unwrap(), gtk::TextDirection::Rtl);
+
+        app.error("Synthetic GUI test message");
+        let message = gtk::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|window| window.downcast::<gtk::MessageDialog>().ok())
+            .find(gtk::prelude::WidgetExt::is_visible)
+            .unwrap();
+        let close = message
+            .widget_for_response(gtk::ResponseType::Close)
+            .and_downcast::<gtk::Button>()
+            .unwrap();
+        assert_eq!(close.label().as_deref(), Some("بستن"));
+        check_direction(message.upcast_ref(), gtk::TextDirection::Rtl);
+        message.response(gtk::ResponseType::Close);
 
         let official_day = gregorian(1405, 7, 20).unwrap();
         app.select(official_day, false);
@@ -483,6 +603,11 @@ mod tests {
         assert!(all()
             .into_iter()
             .any(|widget| widget.style_context().has_class("day")));
+        check_direction(
+            &shell_stack.visible_child().unwrap(),
+            gtk::TextDirection::Rtl,
+        );
+        check_week_order(&shell_stack.visible_child().unwrap(), app.locale());
         for pane in [
             View::Occasions,
             View::Settings,
@@ -493,6 +618,10 @@ mod tests {
             app.show(pane);
             assert_eq!(app.shell.active(), pane);
             assert_eq!(app.shell.window, view);
+            check_direction(
+                &shell_stack.visible_child().unwrap(),
+                gtk::TextDirection::Rtl,
+            );
         }
 
         let search = all()
@@ -523,6 +652,22 @@ mod tests {
                     .filter(|dialog| dialog.is_visible())
             })
             .unwrap();
+        check_direction(editor.upcast_ref(), gtk::TextDirection::Rtl);
+        let save = editor
+            .widget_for_response(gtk::ResponseType::Accept)
+            .unwrap();
+        let cancel = editor
+            .widget_for_response(gtk::ResponseType::Cancel)
+            .unwrap();
+        let action_positions = || {
+            Some((
+                save.translate_coordinates(&editor, 0, 0)?.0,
+                cancel.translate_coordinates(&editor, 0, 0)?.0,
+            ))
+        };
+        iterate_until(|| action_positions().is_some_and(|(save, cancel)| save != cancel));
+        let (save, cancel) = action_positions().unwrap();
+        assert!(save < cancel);
         editor.response(gtk::ResponseType::Accept);
         assert!(editor.is_visible());
         let title = widgets(editor.upcast_ref())
@@ -579,6 +724,25 @@ mod tests {
             Some("dates")
         );
         assert_eq!(Config::load(&Config::path()).unwrap().0.language, "en");
+        check_window_buttons(&view, false);
+        check_direction(&view.titlebar().unwrap(), gtk::TextDirection::Ltr);
+        for pane in [
+            View::Settings,
+            View::Search,
+            View::Personal,
+            View::About,
+            View::Occasions,
+            View::Calendar,
+        ] {
+            app.show(pane);
+            check_direction(
+                &shell_stack.visible_child().unwrap(),
+                gtk::TextDirection::Ltr,
+            );
+        }
+        check_week_order(&shell_stack.visible_child().unwrap(), app.locale());
+        app.change(|cfg| cfg.language = "fa".into());
+        check_window_buttons(&view, true);
 
         let zone = chrono_tz::Asia::Tehran;
         let current = (Utc::now() - Duration::minutes(2)).with_timezone(&zone);

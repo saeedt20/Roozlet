@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Mirror the native window buttons, menus, dialogs and numeric Settings controls in Persian.
+
 ## 0.5.2 — 2026-12-02
 
 - Show Settings on the first gear click and retain the selected section when switching languages.

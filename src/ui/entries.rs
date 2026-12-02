@@ -1,6 +1,5 @@
 use super::{
-    accessible, action, apply_direction, button, clear, direction, heading, horizontal, scroll,
-    style, vertical, wrapped,
+    accessible, action, button, clear, heading, horizontal, scroll, style, vertical, wrapped,
 };
 use crate::{
     app::App,
@@ -385,7 +384,6 @@ pub fn edit(app: &Rc<App>, day: NaiveDate, id: Option<&str>) {
         ],
     );
     style(&dialog, "rooz");
-    dialog.set_direction(direction(loc));
     dialog.set_default_size(510, 570);
     dialog.set_default_response(gtk::ResponseType::Accept);
     let discard = dialog.add_button(loc.t("discard"), gtk::ResponseType::Reject);
@@ -546,7 +544,6 @@ pub fn edit(app: &Rc<App>, day: NaiveDate, id: Option<&str>) {
             }
         }
     });
-    apply_direction(&dialog, loc);
     dialog.show_all();
 }
 

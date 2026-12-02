@@ -254,14 +254,14 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-بستهٔ بومی با نام `roozlet_0.5.2-1_<architecture>.deb` و فایل بررسی درستی در
+بستهٔ بومی با نام `roozlet_0.5.2-2_<architecture>.deb` و فایل بررسی درستی در
 پوشهٔ `dist/` قرار می‌گیرند. برای ساخت بستهٔ سازگار با Linux Mint 22،
 از Ubuntu 24.04 یا Linux Mint 22.3 استفاده کنید. برای ارتقای نسخهٔ نصب‌شده
 روی دستگاه سازنده، از فرمان‌های زیر استفاده کنید.
 
 ```sh
 rooz --quit
-sudo apt install "./dist/roozlet_0.5.2-1_$(dpkg --print-architecture).deb"
+sudo apt install "./dist/roozlet_0.5.2-2_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 

@@ -1,6 +1,6 @@
 use super::{
-    accessible, action, apply_direction, button, card::menu_item, clear, direction, entries,
-    heading, horizontal, preferences, scroll, style, text, theme, vertical, wrapped,
+    accessible, action, button, card::menu_item, clear, entries, heading, horizontal, preferences,
+    scroll, style, text, theme, vertical, wrapped,
 };
 use crate::{
     app::App,
@@ -54,7 +54,6 @@ pub struct Shell {
     sidebar: gtk::Box,
     navigation: gtk::ScrolledWindow,
     menu: gtk::MenuButton,
-    header: gtk::HeaderBar,
     search_button: gtk::Button,
     stack: gtk::Stack,
     panes: HashMap<&'static str, gtk::Box>,
@@ -163,7 +162,6 @@ impl Shell {
             sidebar,
             navigation,
             menu,
-            header,
             search_button,
             stack,
             panes,
@@ -252,9 +250,6 @@ impl Shell {
         self.dismiss_picker();
         let loc = app.locale();
         let view = self.active();
-        self.layout.set_direction(direction(loc));
-        self.header.set_direction(direction(loc));
-        self.pane(view).set_direction(direction(loc));
         if self.chrome.replace(Some((loc.rtl, view))) != Some((loc.rtl, view)) {
             self.render_navigation(app);
         }
@@ -273,7 +268,6 @@ impl Shell {
             }
             View::About => self.render_about(app),
         }
-        apply_direction(self.pane(view), loc);
         self.pane(view).show_all();
     }
 
@@ -292,7 +286,6 @@ impl Shell {
         self.menu.set_tooltip_text(Some(loc.t("open")));
         clear(&self.sidebar);
         let menu = gtk::Menu::new();
-        menu.set_direction(direction(loc));
         style(&menu, "rooz");
         for (view, icon) in View::ALL.into_iter().zip([
             "x-office-calendar-symbolic",
@@ -318,7 +311,6 @@ impl Shell {
         }
         menu.show_all();
         self.menu.set_popup(Some(&menu));
-        apply_direction(&self.sidebar, loc);
         self.sidebar.show_all();
     }
 
@@ -341,7 +333,6 @@ impl Shell {
             .row_spacing(3)
             .column_spacing(3)
             .build();
-        grid.set_direction(direction(loc));
         let weekdays = [
             Weekday::Sat,
             Weekday::Sun,
@@ -474,7 +465,6 @@ impl Shell {
         }
         let contents = vertical(5);
         contents.set_valign(gtk::Align::Center);
-        contents.set_direction(direction(loc));
         style(&contents, "hero-overlay");
         let actions = horizontal(4);
         actions.set_halign(gtk::Align::Center);
@@ -567,7 +557,6 @@ impl Shell {
         copy.set_valign(gtk::Align::Start);
         let menu = gtk::Menu::new();
         style(&menu, "rooz");
-        menu.set_direction(direction(loc));
         copy_items(app, &menu, day);
         menu.show_all();
         copy.set_popup(Some(&menu));
@@ -694,7 +683,6 @@ impl Shell {
         let popover = gtk::Popover::new(Some(anchor));
         let content = vertical(8);
         content.set_border_width(10);
-        content.set_direction(direction(app.locale()));
         style(&popover, "rooz");
         popover.add(&content);
         self.year_picker.replace(Some(popover.clone()));
@@ -994,7 +982,6 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
     let loc = app.locale();
     heading(root, loc.t("choose_month"), loc);
     let header = horizontal(5);
-    header.set_direction(direction(loc));
     root.pack_start(&header, false, false, 0);
     let weak = Rc::downgrade(app);
     let widget = root.downgrade();
@@ -1030,7 +1017,6 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         .row_spacing(4)
         .column_spacing(4)
         .build();
-    grid.set_direction(direction(loc));
     root.pack_start(&grid, false, false, 0);
     let selected = jalali(app.selected.get()).unwrap();
     let today = jalali(app.today.get());
@@ -1094,7 +1080,6 @@ pub fn copy_items(app: &Rc<App>, menu: &gtk::Menu, day: NaiveDate) {
     add(menu, None);
     let item = gtk::MenuItem::with_label(loc.t("copy_numeric"));
     let submenu = gtk::Menu::new();
-    submenu.set_direction(direction(loc));
     style(&submenu, "rooz");
     add(&submenu, Some(true));
     item.set_submenu(Some(&submenu));

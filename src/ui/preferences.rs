@@ -1,6 +1,5 @@
 use super::{
-    accessible, action, button, clear, direction, heading, horizontal, style, theme, vertical,
-    wrapped,
+    accessible, action, button, clear, heading, horizontal, style, theme, vertical, wrapped,
 };
 use crate::{
     app::App,
@@ -16,7 +15,6 @@ const SECTIONS: [&str; 4] = ["appearance", "dates", "events", "desktop"];
 pub fn render(app: &Rc<App>, pane: &gtk::Box) {
     clear(pane);
     let loc = app.locale();
-    pane.set_direction(direction(loc));
     let cfg = app.config.borrow().clone();
     let prefs = Preferences {
         app,
@@ -363,7 +361,6 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
 
 fn group(stack: &gtk::Stack, key: &'static str, loc: Locale) -> gtk::Box {
     let pane = vertical(10);
-    pane.set_direction(direction(loc));
     pane.show();
     stack.add_named(&pane, key);
     heading(&pane, loc.t(key), loc);
@@ -467,6 +464,8 @@ impl Preferences<'_> {
     ) {
         let control = gtk::SpinButton::with_range(min, max, step);
         control.set_numeric(true);
+        // GTK forces numeric spin buttons to LTR. Inherit the app direction again.
+        control.set_direction(gtk::TextDirection::None);
         control.set_digits(2);
         control.set_value(
             self.settings["appearance"][field]

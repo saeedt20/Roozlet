@@ -16,17 +16,6 @@ pub fn direction(loc: Locale) -> TextDirection {
     }
 }
 
-pub fn apply_direction(widget: &impl IsA<gtk::Widget>, loc: Locale) {
-    if !widget.style_context().has_class("license-body") {
-        widget.set_direction(direction(loc));
-    }
-    if let Some(container) = widget.as_ref().downcast_ref::<gtk::Container>() {
-        for child in container.children() {
-            apply_direction(&child, loc);
-        }
-    }
-}
-
 pub fn vertical(spacing: i32) -> gtk::Box {
     gtk::Box::new(Orientation::Vertical, spacing)
 }

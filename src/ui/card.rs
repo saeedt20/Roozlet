@@ -1,4 +1,4 @@
-use super::{accessible, action, direction, style, theme};
+use super::{accessible, action, style, theme};
 use crate::{
     app::App,
     calendar::{clamp_day, jalali},
@@ -57,6 +57,7 @@ impl Card {
                 | gdk::EventMask::POINTER_MOTION_MASK,
         );
         let fixed = gtk::Fixed::new();
+        // Card positions use physical coordinates. Its controls inherit the locale.
         fixed.set_direction(gtk::TextDirection::Ltr);
         fixed.put(&canvas, 0, 0);
         window.add(&fixed);
@@ -316,7 +317,6 @@ impl Card {
         self.occasion.set_size_request(px(288.), px(23. * ts));
         self.fixed.move_(&self.occasion, px(16.), px(192. * ts));
         self.occasion.set_label(&summary);
-        self.occasion.set_direction(direction(loc));
         if let Some(label) = self.occasion.child().and_downcast::<gtk::Label>() {
             label.set_ellipsize(pango::EllipsizeMode::End);
             label.set_width_chars(1);
@@ -372,7 +372,6 @@ impl Card {
         use super::shell::View;
         let menu = gtk::Menu::new();
         let loc = app.locale();
-        menu.set_direction(direction(loc));
         style(&menu, "rooz");
         for (key, view) in [
             ("open", View::Calendar),
