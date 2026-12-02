@@ -319,6 +319,7 @@ fn search_accepts_three_digit_styles_and_bilingual_month_names_without_guessing_
         "1405/7/20",
         "۱۴۰۵/۷/۲۰",
         "١٤٠٥.٧.٢٠",
+        "۱۴۰۵\t/\u{00a0}۷ - ۲۰",
         "20 Mehr 1405",
         "۲۰ مهر ۱۴۰۵",
         "2026-10-12",

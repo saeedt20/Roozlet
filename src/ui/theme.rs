@@ -257,7 +257,7 @@ impl Artwork {
                 let path = resources::data()
                     .join("themes/seasons")
                     .join(season)
-                    .join("landscape.png");
+                    .join("landscape.jpg");
                 Pixbuf::from_file_at_scale(path, 1100, 720, true).ok()
             })
             .clone()

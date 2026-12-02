@@ -6,7 +6,7 @@ use crate::{
 };
 use anyhow::{bail, Context, Result};
 use chrono::NaiveDate;
-use regex::Regex;
+use regex_lite::Regex;
 use std::sync::LazyLock;
 use unicode_casefold::UnicodeCaseFold;
 use unicode_normalization::{char::canonical_combining_class, UnicodeNormalization};
@@ -37,7 +37,8 @@ pub enum DateMode {
 }
 
 static NUMERICAL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([0-9]{4})\s*[/.-]\s*([0-9]{1,2})\s*[/.-]\s*([0-9]{1,2})$").unwrap()
+    // normalize() collapses all whitespace to ASCII spaces before matching.
+    Regex::new(r"^([0-9]{4}) *[/.-] *([0-9]{1,2}) *[/.-] *([0-9]{1,2})$").unwrap()
 });
 static NAMED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([0-9]{1,2}) (.+) ([0-9]{4})$").unwrap());

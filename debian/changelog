@@ -1,8 +1,10 @@
-rooz (0.5.2-2) unstable; urgency=medium
+rooz (0.5.3-1) unstable; urgency=medium
 
   * Apply the selected language direction throughout the GTK interface.
+  * Reduce the package size by compressing all four seasonal backgrounds.
+  * Use a smaller date-matching dependency in the Rust executable.
 
- -- Saeed Taheri <132300919+saeedt20@users.noreply.github.com>  Wed, 02 Dec 2026 10:53:20 +0000
+ -- Saeed Taheri <132300919+saeedt20@users.noreply.github.com>  Wed, 02 Dec 2026 11:04:12 +0000
 
 rooz (0.5.2-1) unstable; urgency=medium
 

@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.3 — 2026-12-02
 
 - Mirror the native window buttons, menus, dialogs and numeric Settings controls in Persian.
+- Reduce the package size with high-quality JPEGs at the existing artwork resolution and a smaller date-matching dependency.
 
 ## 0.5.2 — 2026-12-02
 

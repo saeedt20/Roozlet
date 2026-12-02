@@ -1,35 +1,35 @@
 {
   "schema_version": 1,
-  "format": "png",
+  "format": "jpeg",
   "source": "Original AI-generated scenic artwork created for Roozlet on 2026-10-11",
   "seasons": {
     "spring": {
-      "file": "spring/landscape.png",
-      "sha256": "a6d3eadbcdb8356cf4e15fca110199ff1f64d8bed3d7a1a2971bc56aabfb5b8a",
+      "file": "spring/landscape.jpg",
+      "sha256": "d95374fb85268758d565b160e6121c5694a10f602fff3170a0b6f6688ffbc18d",
       "focal_point": [
         0.5,
         0.5
       ]
     },
     "summer": {
-      "file": "summer/landscape.png",
-      "sha256": "05452bdfaa0587d8fe46672ce5af497b1ba9a9bfadf684fcad830cc6457bf218",
+      "file": "summer/landscape.jpg",
+      "sha256": "d7998c45eeec0971463418187eb764778da55d5df832442c1fc06517432664d6",
       "focal_point": [
         0.5,
         0.5
       ]
     },
     "autumn": {
-      "file": "autumn/landscape.png",
-      "sha256": "f09bddf9ce9fa35bba3e2f06e8478c69eeb6f03ea279b2776f1b639f5fb0df21",
+      "file": "autumn/landscape.jpg",
+      "sha256": "fa34e85d3dd4bdc2b68f315c6fae652fd2939e529daa205614f0289fd3cbd925",
       "focal_point": [
         0.5,
         0.5
       ]
     },
     "winter": {
-      "file": "winter/landscape.png",
-      "sha256": "7bceeb1e21d6a76de73a06221ff374416b171b176eec87d205ad954e71ba6a0d",
+      "file": "winter/landscape.jpg",
+      "sha256": "642db46ee6b3365b813fd24054b1ca9b8a94cd9dc0de40c6bd40130debf3dfe4",
       "focal_point": [
         0.5,
         0.5

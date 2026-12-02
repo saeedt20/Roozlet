@@ -793,6 +793,13 @@ mod tests {
         )
         .unwrap();
         iterate_until(|| app.selected.get() == day && app.shell.active() == View::Calendar);
+        for season in crate::config::SEASONS {
+            let scene = app
+                .artwork
+                .get(season)
+                .unwrap_or_else(|| panic!("could not load the bundled {season} landscape"));
+            assert_eq!((scene.width(), scene.height()), (1080, 720));
+        }
         app.notifier.close();
         app.timer.take().unwrap().remove();
         bus.unregister_object(registration).unwrap();

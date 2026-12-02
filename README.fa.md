@@ -41,9 +41,9 @@
 تقویم ماهانه با مناسبت‌ها، تعطیلات رسمی، جستجوی آفلاین، یادداشت‌های شخصی و
 یادآورهای اختیاری باز می‌شود.
 
-**روزلت ۰٫۵٫۲** با Rust و GTK 3 برای Xfce روی X11 ساخته شده است. قلم **وزیرمتن**
+**روزلت ۰٫۵٫۳** با Rust و GTK 3 برای Xfce روی X11 ساخته شده است. قلم **وزیرمتن**
 همراه برنامه است و تنظیمات، یادداشت‌ها و سابقهٔ اعلان‌های نصب قبلی خوانده می‌شوند.
-[یادداشت‌های نسخه](docs/releases/v0.5.2.md)
+[یادداشت‌های نسخه](docs/releases/v0.5.3.md)
 
 > [!NOTE]
 > نام برنامه **روزلت / Roozlet** است و برای اجرا و نصب از نام `rooz` استفاده می‌شود.
@@ -111,18 +111,18 @@
 
 ## نصب
 
-### نصب روزلت ۰٫۵٫۲
+### نصب روزلت ۰٫۵٫۳
 
 بستهٔ بومی x86-64 روی Ubuntu 24.04 ساخته شده و برای Linux Mint 22 و Ubuntu 24.04
 در دسترس است. برای معماری‌های دیگر، برنامه را از کد منبع بسازید.
 [ساخت از کد منبع](#ساخت-از-کد-منبع)
 
 بسته را بارگیری و فرمان‌های زیر را در پوشهٔ فایل بارگیری‌شده اجرا کنید.
-[دریافت roozlet_0.5.2-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.5.2/roozlet_0.5.2-1_amd64.deb)
+[دریافت roozlet_0.5.3-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.5.3/roozlet_0.5.3-1_amd64.deb)
 
 ```sh
-install -m 644 ./roozlet_0.5.2-1_amd64.deb /tmp/roozlet_0.5.2-1_amd64.deb
-sudo apt install /tmp/roozlet_0.5.2-1_amd64.deb
+install -m 644 ./roozlet_0.5.3-1_amd64.deb /tmp/roozlet_0.5.3-1_amd64.deb
+sudo apt install /tmp/roozlet_0.5.3-1_amd64.deb
 rooz
 ```
 
@@ -134,7 +134,7 @@ rooz
 
 بستهٔ نصب، بایگانی کد منبع و فایل `SHA256SUMS` را در یک پوشه ذخیره کنید و
 فرمان زیر را همان‌جا اجرا کنید.
-[فایل‌های نسخهٔ ۰٫۵٫۲](https://github.com/saeedt20/Roozlet/releases/tag/v0.5.2)
+[فایل‌های نسخهٔ ۰٫۵٫۳](https://github.com/saeedt20/Roozlet/releases/tag/v0.5.3)
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -147,8 +147,8 @@ sha256sum -c SHA256SUMS
 
 ```sh
 rooz --quit
-install -m 644 ./roozlet_0.5.2-1_amd64.deb /tmp/roozlet_0.5.2-1_amd64.deb
-sudo apt install /tmp/roozlet_0.5.2-1_amd64.deb
+install -m 644 ./roozlet_0.5.3-1_amd64.deb /tmp/roozlet_0.5.3-1_amd64.deb
+sudo apt install /tmp/roozlet_0.5.3-1_amd64.deb
 rooz
 ```
 
@@ -254,14 +254,14 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-بستهٔ بومی با نام `roozlet_0.5.2-2_<architecture>.deb` و فایل بررسی درستی در
+بستهٔ بومی با نام `roozlet_0.5.3-1_<architecture>.deb` و فایل بررسی درستی در
 پوشهٔ `dist/` قرار می‌گیرند. برای ساخت بستهٔ سازگار با Linux Mint 22،
 از Ubuntu 24.04 یا Linux Mint 22.3 استفاده کنید. برای ارتقای نسخهٔ نصب‌شده
 روی دستگاه سازنده، از فرمان‌های زیر استفاده کنید.
 
 ```sh
 rooz --quit
-sudo apt install "./dist/roozlet_0.5.2-2_$(dpkg --print-architecture).deb"
+sudo apt install "./dist/roozlet_0.5.3-1_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 
