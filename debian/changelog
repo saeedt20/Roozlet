@@ -1,9 +1,9 @@
-rooz (0.5.1-2) unstable; urgency=medium
+rooz (0.5.2-1) unstable; urgency=medium
 
   * Open the requested GTK pane when the calendar shell first appears.
   * Correct the Persian Hijri era abbreviations in occasion titles.
 
- -- Saeed Taheri <132300919+saeedt20@users.noreply.github.com>  Wed, 02 Dec 2026 10:22:19 +0000
+ -- Saeed Taheri <132300919+saeedt20@users.noreply.github.com>  Wed, 02 Dec 2026 10:26:20 +0000
 
 rooz (0.5.1-1) unstable; urgency=medium
 

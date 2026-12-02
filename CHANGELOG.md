@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.2 — 2026-12-02
 
 - Show Settings on the first gear click and retain the selected section when switching languages.
 - Correct Persian Hijri era abbreviations in the bundled 1405 occasion titles.
