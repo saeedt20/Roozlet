@@ -364,6 +364,7 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
 fn group(stack: &gtk::Stack, key: &'static str, loc: Locale) -> gtk::Box {
     let pane = vertical(10);
     pane.set_direction(direction(loc));
+    pane.show();
     stack.add_named(&pane, key);
     heading(&pane, loc.t(key), loc);
     pane

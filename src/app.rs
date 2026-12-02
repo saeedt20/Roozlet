@@ -443,14 +443,43 @@ mod tests {
         );
         application.register(gio::Cancellable::NONE).unwrap();
         let app = App::new(&application).unwrap();
+        let view = app.shell.window.clone();
+        let all = || widgets(view.upcast_ref());
+        let shell_stack = all()
+            .into_iter()
+            .find_map(|widget| widget.downcast::<gtk::Stack>().ok())
+            .unwrap();
+        let gear = widgets(app.card.window.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some("⚙"))
+            .unwrap();
+        assert!(!view.is_visible());
+        gear.clicked();
+        assert_eq!(app.shell.active(), View::Settings);
+        assert_eq!(
+            shell_stack.visible_child_name().as_deref(),
+            Some("settings")
+        );
+        let settings_stack = || {
+            widgets(&shell_stack.visible_child().unwrap())
+                .into_iter()
+                .find_map(|widget| widget.downcast::<gtk::Stack>().ok())
+                .unwrap()
+        };
+        let appearance = settings_stack();
+        assert_eq!(
+            appearance.visible_child_name().as_deref(),
+            Some("appearance")
+        );
+        iterate_until(|| appearance.visible_child().unwrap().is_mapped());
+
         let official_day = gregorian(1405, 7, 20).unwrap();
         app.select(official_day, false);
         assert_eq!(app.shell.active(), View::Calendar);
         iterate_until(|| app.card.window.allocated_width() == 320);
         assert_eq!(app.card.window.allocated_height(), 236);
         assert!(app.fonts_loaded);
-        let view = app.shell.window.clone();
-        let all = || widgets(view.upcast_ref());
         assert!(all()
             .into_iter()
             .any(|widget| widget.style_context().has_class("day")));
@@ -545,6 +574,10 @@ mod tests {
         assert!(!app.locale().rtl);
         assert!(app.locale().persian_digits);
         assert_eq!(app.shell.preferences_section.borrow().as_str(), "dates");
+        assert_eq!(
+            settings_stack().visible_child_name().as_deref(),
+            Some("dates")
+        );
         assert_eq!(Config::load(&Config::path()).unwrap().0.language, "en");
 
         let zone = chrono_tz::Asia::Tehran;

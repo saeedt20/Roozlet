@@ -2,7 +2,7 @@
 
 The application version comes from `Cargo.toml`. The Debian changelog adds a
 package revision. The Rust build keeps the `rooz` package and executable names
-and uses version `0.5.1-1` so it upgrades the published `0.5.0-1` package.
+and uses version `0.5.1-2` so it upgrades the published `0.5.1-1` package.
 
 On the target distribution, install Rust 1.85 or later and build as an ordinary
 user.
@@ -15,7 +15,7 @@ python3 scripts/source-archive.py
 ```
 
 The build runs Cargo tests and the same calendar validator included with the
-app. It writes `dist/roozlet_0.5.1-1_<architecture>.deb` with library dependencies
+app. It writes `dist/roozlet_0.5.1-2_<architecture>.deb` with library dependencies
 from `dpkg-shlibdeps`. Build on a distribution with libraries at least as old as
 the deployment target. The GitHub Actions build uses Ubuntu 24.04 for the
 Linux Mint 22 baseline. The package uses the build architecture because it

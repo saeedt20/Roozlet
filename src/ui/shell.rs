@@ -127,7 +127,10 @@ impl Shell {
         for view in View::ALL {
             let box_ = vertical(12);
             box_.set_border_width(14);
-            stack.add_named(&scroll(&box_), view.id());
+            let page = scroll(&box_);
+            // GTK can only select a visible stack child, even before the shell maps.
+            page.show();
+            stack.add_named(&page, view.id());
             panes.insert(view.id(), box_);
         }
 

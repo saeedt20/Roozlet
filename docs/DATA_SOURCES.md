@@ -1,9 +1,11 @@
 # Calendar data provenance and coverage
 
-Rooz 0.1.0 ships **1405.1**, one verified annual package for Solar Hijri 1405:
+Roozlet bundles **1405.2**, one verified annual package for Solar Hijri 1405:
 2026-03-21 through 2027-03-20 inclusive. There are 365 daily mappings, 305 occasion
 records derived from 282 source table cells, and 26 distinct statutory holiday
 dates. Coincident holidays produce multiple records without double-counting days.
+Revision 1405.2 corrects PDF extraction artifacts in the Persian era abbreviations
+`ه . ش` and `ه . ق` in occasion titles.
 
 The primary source is the University of Tehran Calendar Center's **final 1405
 calendar**, including approvals through 1404-07-22, retrieved 2026-10-10:

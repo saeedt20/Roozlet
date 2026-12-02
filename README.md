@@ -195,7 +195,7 @@ rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/rooz" "${XDG_DATA_HOME:-$HOME/.local/s
 | Official Iranian Hijri date mapping | **1405 only** |
 | Official Iranian occasions & statutory holidays | **1405 only** — 365 days, 305 occasion records, 26 distinct public-holiday dates |
 
-The bundled `1405.1` dataset comes from the University of Tehran Calendar Center's final calendar for 1405. Roozlet shows a coverage message for other years and marks Iranian Hijri dates as unavailable. Some occasions display their Persian titles in the English interface. [Calendar data sources](docs/DATA_SOURCES.md)
+The bundled `1405.2` dataset comes from the University of Tehran Calendar Center's final calendar for 1405. Roozlet shows a coverage message for other years and marks Iranian Hijri dates as unavailable. Some occasions display their Persian titles in the English interface. [Calendar data sources](docs/DATA_SOURCES.md)
 
 Roozlet uses **`Asia/Tehran`** by default. Select **System timezone** in Settings to use your desktop's timezone.
 
@@ -242,11 +242,11 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-The rootless build writes `dist/roozlet_0.5.1-1_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. When upgrading a local installation, stop the running instance before installing the package.
+The rootless build writes `dist/roozlet_0.5.1-2_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. When upgrading a local installation, stop the running instance before installing the package.
 
 ```sh
 rooz --quit
-sudo apt install "./dist/roozlet_0.5.1-1_$(dpkg --print-architecture).deb"
+sudo apt install "./dist/roozlet_0.5.1-2_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 

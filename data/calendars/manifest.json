@@ -3,9 +3,9 @@
   "packages": [
     {
       "file": "1405.json",
-      "sha256": "27a33b4a1b33f09c61b80227353aafe2ebe330a2ba62f4274f3c4b9d2ea1765b",
+      "sha256": "863b0c8effd41585f5418a04408b694140db13633f9eb9b92c40c546049c58a4",
       "year": 1405,
-      "data_version": "1405.1"
+      "data_version": "1405.2"
     }
   ],
   "sources": [

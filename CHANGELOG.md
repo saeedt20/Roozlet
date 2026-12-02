@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Show Settings on the first gear click and retain the selected section when switching languages.
+- Correct Persian Hijri era abbreviations in the bundled 1405 occasion titles.
+
 ## 0.5.1 — 2026-11-30
 
 - Store all four seasonal backgrounds at the resolution Roozlet already loads.

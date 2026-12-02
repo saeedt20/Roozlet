@@ -49,6 +49,31 @@ fn every_official_day_and_lunar_mapping_matches_the_independent_fixture() {
 }
 
 #[test]
+fn official_occasion_titles_use_hijri_era_abbreviations() {
+    let repo = load_repo();
+    let day = NaiveDate::from_ymd_opt(2026, 5, 23).unwrap();
+    let event = repo
+        .events(day)
+        .iter()
+        .find(|event| event.title.fa.contains("زائران خانه خدا"))
+        .unwrap();
+    let persian = Locale {
+        rtl: true,
+        persian_digits: true,
+    };
+    let title = persian.event_title(event);
+    assert!(title.contains("۱۳۶۶ ه . ش"));
+    assert!(title.contains("۱۴۰۷ ه . ق"));
+    for offset in 0..365 {
+        let day = gregorian(1405, 1, 1).unwrap() + Duration::days(offset);
+        for event in repo.events(day) {
+            assert!(!event.title.fa.contains("هو ش"), "{}", event.title.fa);
+            assert!(!event.title.fa.contains("هو ق"), "{}", event.title.fa);
+        }
+    }
+}
+
+#[test]
 fn browsable_days_round_trip_contiguously_and_all_leap_flags_match_the_source() {
     let leap_data: Value =
         serde_json::from_str(include_str!("fixtures/official-leap-years-1350-1450.json")).unwrap();

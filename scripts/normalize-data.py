@@ -5,6 +5,7 @@ import json, re, hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+DATA_VERSION = "1405.2"
 fixture = json.loads((ROOT / "tests/fixtures/official-1405-days.json").read_text())
 rows = json.loads((ROOT / "docs/sources/1405-extracted-rows.json").read_text())
 # Corrections checked against PDF pages, not a secondary event repository.
@@ -344,6 +345,8 @@ for i, row in enumerate(rows):
         cats.append("national")
     records = HOLIDAY_ROWS.get(i, [(fa, EN.get(i), False, cats)])
     for n, (title, en, holiday, categories) in enumerate(records):
+        # Poppler misreads the Hijri era marker after a year or a date separator.
+        title = re.sub(r"(?<=[\d-])\s*هو\s+([شق])\b", r" ه . \1", title)
         events.append(
             {
                 "id": f"1405-{i:03d}-{n}",
@@ -360,7 +363,7 @@ for i, row in enumerate(rows):
 obj = {
     "schema_version": 1,
     "solar_year": 1405,
-    "data_version": "1405.1",
+    "data_version": DATA_VERSION,
     "coverage": {"date_mapping": "verified", "official_occasions": "verified", "public_holidays": "verified"},
     "sources": [fixture["source"]],
     "days": fixture["days"],
@@ -385,7 +388,7 @@ manifest = {
             "file": p.name,
             "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
             "year": 1405,
-            "data_version": "1405.1",
+            "data_version": DATA_VERSION,
         }
     ],
     "sources": [fixture["source"]],
