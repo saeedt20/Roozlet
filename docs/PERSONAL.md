@@ -65,7 +65,7 @@ database and are excluded from normal lists/search. No permanent purge UI is use
 ## Optional desktop notifications
 
 Global desktop notifications default to off, including upgrades. Enable them in
-Notes & reminders or Settings → Desktop & startup, or via the explicit enable
+Notes & reminders or Settings → Desktop, or via the explicit enable
 button in the editor. Each entry also needs its own Notify me choice. Start at
 login is independently opt-in. Test notification sends a synthetic message without
 creating a personal entry or marking a real reminder delivered.

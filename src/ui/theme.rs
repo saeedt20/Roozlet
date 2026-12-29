@@ -101,6 +101,23 @@ pub fn season(cfg: &Config, today: NaiveDate, viewed: Option<u32>) -> &'static s
     SEASONS[(month as usize - 1) / 3]
 }
 
+/// How strongly the accent colors the background of a selected item.
+const TINT: f64 = 0.16;
+
+fn tinted(surface: &str, accent: &str) -> (f64, f64, f64) {
+    let (surface, accent) = (rgb(surface), rgb(accent));
+    let blend = |surface: f64, accent: f64| surface + (accent - surface) * TINT;
+    (
+        blend(surface.0, accent.0),
+        blend(surface.1, accent.1),
+        blend(surface.2, accent.2),
+    )
+}
+
+fn contrast(a: f64, b: f64) -> f64 {
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 pub fn palette(cfg: &Config, today: NaiveDate, viewed: Option<u32>) -> Palette {
     let a = &cfg.appearance;
     let season = season(cfg, today, viewed);
@@ -140,8 +157,8 @@ pub fn palette(cfg: &Config, today: NaiveDate, viewed: Option<u32>) -> Palette {
     } else {
         "#FFFFFF"
     };
-    // Raised surfaces sit closer to the text in both themes, so check against them.
-    let background = luminance(rgb(if dark { panel } else { bg }));
+    // Accent text also sits on a light tint of the accent, over the surface closest to it.
+    let background = luminance(tinted(if dark { panel } else { bg }, &accent));
     let mut accent_text = accent.clone();
     for _ in 0..40 {
         accent_text = format!(
@@ -151,7 +168,7 @@ pub fn palette(cfg: &Config, today: NaiveDate, viewed: Option<u32>) -> Palette {
             (b * 255.).round() as u8
         );
         let foreground = luminance(rgb(&accent_text));
-        if (background.max(foreground) + 0.05) / (background.min(foreground) + 0.05) >= 4.5 {
+        if contrast(background, foreground) >= 4.5 {
             break;
         }
         let adjust = |n| {
@@ -232,10 +249,28 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} button:disabled, {selector} button:disabled label {{ color: alpha({muted}, .60); }}
 {selector} button.selected {{ background-color: {accent}; color: {selected_fg}; outline-color: {selected_fg}; }}
 {selector} button.selected label {{ color: {selected_fg}; }}
-{selector} .sidebar button.selected, {selector} .tabs button.selected, {selector} .tiles button.selected {{ background-color: alpha({accent}, .16); color: {accent_text}; outline-color: {accent_text}; }}
-{selector} .tiles button.selected {{ border-color: {accent_text}; }}
-{selector} .sidebar button.selected label, {selector} .tabs button.selected label, {selector} .tiles button.selected label {{ color: {accent_text}; font-weight: 600; }}
-{selector} .tabs {{ background: {panel}; border: 1px solid {line}; border-radius: 12px; padding: 3px; }}
+{selector} .sidebar button.selected {{ background-color: alpha({accent}, {TINT}); color: {accent_text}; outline-color: {accent_text}; }}
+{selector} .sidebar button.selected label {{ color: {accent_text}; font-weight: 600; }}
+{selector} .tabs button {{ background-color: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 1px; outline-offset: 2px; -gtk-outline-radius: 7px; }}
+{selector} .tabs button label {{ color: {muted}; }}
+{selector} .tabs button:hover label {{ color: {fg}; }}
+{selector} .tabs button.selected {{ border-bottom-color: {accent_text}; outline-color: {accent_text}; }}
+{selector} .tabs button.selected label {{ color: {accent_text}; }}
+
+{selector} .section {{ font-size: {title}px; font-weight: 600; margin-top: 14px; }}
+{selector} .row {{ min-height: 34px; }}
+{selector} .row.detailed {{ padding: 5px 0; }}
+{selector} .choice {{ background: alpha({muted}, .11); border-radius: 10px; padding: 2px; }}
+{selector} .choice button {{ padding: 4px 12px; border-radius: 8px; }}
+{selector} .choice button label {{ color: {muted}; }}
+{selector} .choice button:checked {{ background-color: alpha({accent}, .30); }}
+{selector} .choice button:checked label {{ color: {fg}; }}
+{selector} .tiles button {{ background-color: transparent; border: 2px solid transparent; border-radius: 13px; padding: 2px; outline-color: {fg}; outline-offset: -2px; -gtk-outline-radius: 13px; }}
+{selector} .tiles button:hover {{ border-color: {line}; }}
+{selector} .tiles button:checked {{ border-color: {accent_text}; }}
+{selector} .tiles .over-scene {{ color: #FFFFFF; }}
+{selector} .swatches button {{ border: 2px solid transparent; border-radius: 99px; padding: 2px; min-width: 20px; min-height: 20px; -gtk-outline-radius: 99px; }}
+{selector} .swatches button:checked {{ background-color: transparent; border-color: {fg}; }}
 
 {selector} .month-title {{ padding: 2px 8px; }}
 {selector} .month-title label {{ font-size: {month}px; font-weight: 600; }}
@@ -266,18 +301,15 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} .entry {{ background: alpha({muted}, .08); border-radius: 10px; padding: 9px; }}
 {selector} .surface .entry-date {{ font-size: {day}px; font-weight: 600; }}
 
-{selector} .rows {{ padding: 2px 12px; }}
-{selector} .rows .row {{ padding: 9px 0; }}
-{selector} .rows .row:not(:first-child) {{ border-top: 1px solid {line}; }}
 {selector} entry, {selector} spinbutton, {selector} combobox button, {selector} button.bordered {{ background-image: none; background-color: alpha({muted},.08); color: {fg}; border-color: {line}; box-shadow: none; }}
 {selector} entry {{ border-radius: 9px; min-height: 30px; }}
 {selector} entry:focus, {selector} spinbutton:focus {{ border-color: {accent_text}; }}
 {selector} button.bordered:hover, {selector} combobox button:hover {{ background-color: alpha({accent}, .14); }}
-{selector} scale {{ min-width: 190px; }}
+{selector} scale {{ min-width: 120px; padding: 0; }}
 {selector} scale trough {{ background: {line}; border: none; border-radius: 9px; min-height: 5px; }}
 {selector} scale highlight {{ background: {accent}; border: none; border-radius: 9px; }}
 {selector} scale slider {{ background: {accent}; border: none; box-shadow: none; }}
-{selector} scale value {{ color: {muted}; min-width: 38px; }}
+{selector} scale value {{ color: {muted}; min-width: 34px; margin: 0 8px; }}
 {selector} switch {{ background-color: {line}; background-image: none; border: none; border-radius: 99px; box-shadow: none; min-width: 42px; min-height: 22px; font-size: 1px; color: transparent; outline: 2px solid {accent_text}; outline-offset: 2px; -gtk-outline-radius: 99px; }}
 {selector} switch:checked {{ background-color: {accent}; }}
 {selector} switch slider {{ background-color: {fg}; background-image: none; border: 3px solid {line}; border-radius: 99px; box-shadow: none; min-width: 16px; min-height: 16px; margin: 0; }}
@@ -290,8 +322,8 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} textview, {selector} textview text {{ background: {panel}; color: {fg}; }}
 {selector} separator {{ background: {line}; min-height: 1px; }}
 {selector} scrollbar, {selector} scrollbar trough {{ background: transparent; border: none; box-shadow: none; }}
-{selector} scrollbar slider {{ background: alpha({muted}, .35); border: 3px solid transparent; border-radius: 9px; min-width: 5px; min-height: 36px; }}
-{selector} scrollbar slider:hover {{ background: alpha({muted}, .60); }}
+{selector} scrollbar slider {{ background: alpha({muted}, .32); background-clip: padding-box; border: 3px solid transparent; border-radius: 9px; min-width: 4px; min-height: 36px; }}
+{selector} scrollbar slider:hover {{ background-color: alpha({muted}, .60); }}
 {selector} popover, popover{selector} {{ background: {panel}; border: 1px solid {line}; border-radius: 12px; }}
 {selector} menu, menu{selector} {{ background: {panel}; color: {fg}; }}
 {selector} menuitem:hover {{ background: alpha({accent},.15); }}
@@ -434,4 +466,37 @@ pub fn register_gtk_names() {
     glib::set_prgname(Some("rooz"));
     glib::set_application_name("Roozlet");
     gdk::set_program_class("Rooz");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::preferences::COLORS;
+
+    #[test]
+    fn accent_text_is_readable_with_every_season_theme_and_color() {
+        let today = NaiveDate::from_ymd_opt(2026, 10, 12).unwrap();
+        let mut cfg = Config::default();
+        for theme in ["dark", "light"] {
+            for season in SEASONS {
+                for color in std::iter::once(None).chain(COLORS.iter().map(Some)) {
+                    cfg.appearance.theme = theme.into();
+                    cfg.appearance.season = season.into();
+                    cfg.appearance.accent_source = "seasonal".into();
+                    if let Some((color, _)) = color {
+                        cfg.appearance.accent_source = "custom".into();
+                        cfg.appearance.accent_color = (*color).into();
+                    }
+                    let palette = palette(&cfg, today, None);
+                    let text = luminance(rgb(&palette.accent_text));
+                    for surface in [palette.bg, palette.panel] {
+                        for backing in [rgb(surface), tinted(surface, &palette.accent)] {
+                            let ratio = contrast(luminance(backing), text);
+                            assert!(ratio >= 4.5, "{theme} {season} {color:?}: {ratio:.2}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

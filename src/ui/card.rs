@@ -19,6 +19,8 @@ pub struct Card {
     gear: gtk::Button,
     occasion: gtk::Button,
     drag: Cell<Option<Drag>>,
+    /// Where the picture of the screen in Settings is moving the card.
+    moving: Cell<Option<[i32; 2]>>,
     context_menu: RefCell<Option<gtk::Menu>>,
     position_timer: RefCell<Option<glib::SourceId>>,
 }
@@ -74,6 +76,7 @@ impl Card {
             gear,
             occasion,
             drag: Cell::new(None),
+            moving: Cell::new(None),
             context_menu: RefCell::new(None),
             position_timer: RefCell::new(None),
         }
@@ -198,6 +201,15 @@ impl Card {
         }
     }
 
+    /// Move the card without saving yet, and keep it on its screen.
+    fn move_to(&self, app: &App, target: [i32; 2]) {
+        self.moving.set(Some(target));
+        if let Some(place) = self.placement(&app.config.borrow()) {
+            self.moving.set(Some(place));
+            self.window.move_(place[0], place[1]);
+        }
+    }
+
     pub fn cancel_position_save(&self) {
         if let Some(timer) = self.position_timer.borrow_mut().take() {
             timer.remove();
@@ -262,14 +274,17 @@ impl Card {
         name.map(|name| name.to_string())
     }
 
-    fn workarea(&self, cfg: &Config) -> Option<gdk::Rectangle> {
+    fn monitor(&self, cfg: &Config) -> Option<gdk::Monitor> {
         let display = WidgetExt::display(&self.window);
-        let monitor = (0..display.n_monitors())
+        (0..display.n_monitors())
             .filter_map(|index| display.monitor(index))
             .find(|monitor| self.monitor_key(monitor) == cfg.window.monitor)
             .or_else(|| display.primary_monitor())
-            .or_else(|| display.monitor(0))?;
-        Some(monitor.workarea())
+            .or_else(|| display.monitor(0))
+    }
+
+    fn workarea(&self, cfg: &Config) -> Option<gdk::Rectangle> {
+        self.monitor(cfg).map(|monitor| monitor.workarea())
     }
 
     fn scale(&self, cfg: &Config) -> f64 {
@@ -283,6 +298,27 @@ impl Card {
             })
     }
 
+    fn size(&self, cfg: &Config) -> [i32; 2] {
+        let scale = self.scale(cfg);
+        let height = 236. * cfg.appearance.text_scale.max(1.);
+        [320., height].map(|length| (length * scale).round() as i32)
+    }
+
+    /// Where the card sits on the usable part of its screen.
+    fn placement(&self, cfg: &Config) -> Option<[i32; 2]> {
+        let area = self.workarea(cfg)?;
+        let area = [area.x(), area.y(), area.width(), area.height()];
+        let target = self.moving.get().or(cfg.window.position);
+        Some(position(area, self.size(cfg), target, cfg.window.margin))
+    }
+
+    pub fn screen_ratio(&self, app: &App) -> f64 {
+        self.monitor(&app.config.borrow()).map_or(0.6, |monitor| {
+            let screen = monitor.geometry();
+            f64::from(screen.height()) / f64::from(screen.width().max(1))
+        })
+    }
+
     pub fn update(&self, app: &App) {
         let cfg = app.config.borrow();
         let loc = app.locale();
@@ -294,7 +330,7 @@ impl Card {
         let scale = self.scale(&cfg);
         let ts = cfg.appearance.text_scale.max(1.);
         let px = |value: f64| (value * scale).round() as i32;
-        let (width, height) = (px(320.), px(236. * ts));
+        let [width, height] = self.size(&cfg);
         self.canvas.set_size_request(width, height);
         self.fixed.set_size_request(width, height);
         self.window.resize(width, height);
@@ -350,13 +386,7 @@ impl Card {
         } else {
             self.window.unstick();
         }
-        if let Some(area) = self.workarea(&cfg) {
-            let [x, y] = position(
-                [area.x(), area.y(), area.width(), area.height()],
-                [width, height],
-                cfg.window.position,
-                cfg.window.margin,
-            );
+        if let Some([x, y]) = self.placement(&cfg) {
             self.window.move_(x, y);
         }
         self.canvas.queue_draw();
@@ -434,15 +464,18 @@ fn summary(app: &App, day: NaiveDate) -> String {
     summary
 }
 
+/// The card's height for each unit of width.
+pub fn ratio(app: &App) -> f64 {
+    236. * app.config.borrow().appearance.text_scale.max(1.) / 320.
+}
+
 /// Draw the card for Settings. The desktop card shows its occasion in a real button instead.
 pub fn draw_preview(app: &App, cr: &cairo::Context, (w, h): (i32, i32)) {
     let cfg = app.config.borrow();
     let text_scale = cfg.appearance.text_scale;
-    let scale = f64::from(h) / (236. * text_scale.max(1.));
-    let width = 320. * scale;
-    cr.translate((f64::from(w) - width) / 2., 0.);
+    let scale = f64::from(w) / 320.;
     let _ = cr.save();
-    draw(app, cr, (width.round() as i32, h), scale, true);
+    draw(app, cr, (w, h), scale, true);
     let _ = cr.restore();
     cr.scale(scale, scale);
     let palette = theme::palette(&cfg, app.today.get(), None);
@@ -616,6 +649,115 @@ fn draw(app: &App, cr: &cairo::Context, (w, h): (i32, i32), s: f64, composited: 
     }
 }
 
+/// Draw the card's screen in Settings, with the card at its real place and size.
+pub fn draw_screen(app: &App, cr: &cairo::Context, (w, h): (i32, i32)) {
+    let cfg = app.config.borrow();
+    let card = &app.card;
+    let (Some(monitor), Some([x, y])) = (card.monitor(&cfg), card.placement(&cfg)) else {
+        return;
+    };
+    let (screen, area) = (monitor.geometry(), monitor.workarea());
+    let palette = theme::palette(&cfg, app.today.get(), None);
+    let factor = f64::from(w) / f64::from(screen.width().max(1));
+    let shrink = |length: i32| f64::from(length) * factor;
+    theme::rounded(cr, 0., 0., f64::from(w), f64::from(h), 8.);
+    cr.clip();
+    // Desktop panels take the part of the screen that the card cannot use.
+    theme::source(cr, palette.bg, 1.);
+    let _ = cr.paint();
+    theme::source(cr, palette.muted, 0.60);
+    let _ = cr.paint();
+    cr.rectangle(
+        shrink(area.x() - screen.x()),
+        shrink(area.y() - screen.y()),
+        shrink(area.width()),
+        shrink(area.height()),
+    );
+    theme::source(cr, palette.line, 1.);
+    let _ = cr.fill();
+    cr.translate(shrink(x - screen.x()), shrink(y - screen.y()));
+    let size = card.size(&cfg).map(|length| shrink(length).round() as i32);
+    draw(app, cr, (size[0], size[1]), card.scale(&cfg) * factor, true);
+}
+
+/// Let people drag the card on the picture of its screen.
+pub fn connect_screen(app: &Rc<App>, screen: &gtk::DrawingArea) {
+    screen.add_events(
+        gdk::EventMask::BUTTON_PRESS_MASK
+            | gdk::EventMask::BUTTON_RELEASE_MASK
+            | gdk::EventMask::POINTER_MOTION_MASK,
+    );
+    // The distance from the card's corner to the pointer, in screen pixels.
+    let grip = Rc::new(Cell::new(None::<[i32; 2]>));
+    let pointer = |app: &App, screen: &gtk::DrawingArea, (x, y): (f64, f64)| {
+        let cfg = app.config.borrow();
+        let place = app.card.placement(&cfg)?;
+        let monitor = app.card.monitor(&cfg)?.geometry();
+        let factor = f64::from(monitor.width()) / f64::from(screen.allocated_width().max(1));
+        let at = [
+            monitor.x() + (x * factor).round() as i32,
+            monitor.y() + (y * factor).round() as i32,
+        ];
+        Some((at, place))
+    };
+    let (weak, held) = (Rc::downgrade(app), grip.clone());
+    screen.connect_button_press_event(move |screen, event| {
+        let Some(app) = weak.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        if event.button() != 1 || app.config.borrow().window.locked {
+            return glib::Propagation::Proceed;
+        }
+        if let Some(([x, y], place)) = pointer(&app, screen, event.position()) {
+            let [w, h] = app.card.size(&app.config.borrow());
+            let offset = [x - place[0], y - place[1]];
+            let inside = (0..w).contains(&offset[0]) && (0..h).contains(&offset[1]);
+            held.set(Some(if inside { offset } else { [w / 2, h / 2] }));
+            if !inside {
+                app.card.move_to(&app, [x - w / 2, y - h / 2]);
+                screen.queue_draw();
+            }
+        }
+        glib::Propagation::Stop
+    });
+    let (weak, held) = (Rc::downgrade(app), grip.clone());
+    screen.connect_motion_notify_event(move |screen, event| {
+        if let (Some(app), Some(offset)) = (weak.upgrade(), held.get()) {
+            if let Some(([x, y], _)) = pointer(&app, screen, event.position()) {
+                app.card.move_to(&app, [x - offset[0], y - offset[1]]);
+                screen.queue_draw();
+            }
+        }
+        glib::Propagation::Proceed
+    });
+    let weak = Rc::downgrade(app);
+    screen.connect_button_release_event(move |_, _| {
+        if let Some(app) = weak.upgrade().filter(|_| grip.take().is_some()) {
+            if let Some(place) = app.card.moving.take() {
+                app.card.cancel_position_save();
+                app.change(|cfg| cfg.window.position = Some(place));
+            }
+        }
+        glib::Propagation::Proceed
+    });
+    let weak = Rc::downgrade(app);
+    screen.connect_realize(move |screen| {
+        if let Some(app) = weak.upgrade() {
+            update_screen_cursor(&app, screen);
+        }
+    });
+}
+
+/// Show the open hand only while the card can move.
+pub fn update_screen_cursor(app: &App, screen: &gtk::DrawingArea) {
+    if let Some(window) = screen.window() {
+        let free = !app.config.borrow().window.locked;
+        let display = WidgetExt::display(screen);
+        let cursor = free.then(|| gdk::Cursor::from_name(&display, "grab"));
+        window.set_cursor(cursor.flatten().as_ref());
+    }
+}
+
 fn position(
     [x, y, width, height]: [i32; 4],
     [w, h]: [i32; 2],
@@ -629,7 +771,7 @@ fn position(
     ]
 }
 
-fn season_mark(cr: &cairo::Context, season: &str, x: f64, y: f64, radius: f64, color: &str) {
+pub fn season_mark(cr: &cairo::Context, season: &str, x: f64, y: f64, radius: f64, color: &str) {
     theme::source(cr, color, 1.);
     cr.set_line_width(1.3);
     let tau = std::f64::consts::TAU;

@@ -165,12 +165,12 @@
       "فعال‌کردن اعلان‌های میزکار"
     ],
     "notifications_off": [
-      "Desktop notifications are off. Enable them here or in Desktop & startup settings; each entry also has its own notification choice.",
-      "اعلان‌های میزکار خاموش‌اند. از اینجا یا تنظیمات «میزکار و راه‌اندازی» فعال کنید؛ هر یادداشت هم انتخاب اعلان خودش را دارد."
+      "Desktop notifications are off. Enable them here or in Desktop settings; each entry also has its own notification choice.",
+      "اعلان‌های میزکار خاموش‌اند. از اینجا یا تنظیمات «میزکار» فعال کنید؛ هر یادداشت هم انتخاب اعلان خودش را دارد."
     ],
     "reminder_runtime": [
-      "Reminders work while Roozlet is running. Start at login is optional. Missed alerts within the last 24 hours are checked on startup or resume; Checks run every 30 seconds; desktop delivery can take longer. Notifications follow the app timezone.",
-      "یادآورها هنگام اجرای روزلت کار می‌کنند. اجرای هنگام ورود اختیاری است. اعلان‌های ازدست‌رفتهٔ ۲۴ ساعت اخیر هنگام اجرا یا بازگشت بررسی می‌شوند؛ بررسی هر ۳۰ ثانیه انجام می‌شود؛ زمان نمایش به سرویس میزکار هم وابسته است. منطقهٔ زمانی برنامه ملاک است."
+      "Reminders arrive while Roozlet is running. When it starts again, it checks the last 24 hours.",
+      "یادآورها وقتی روزلت باز است می‌رسند. با اجرای دوباره، ۲۴ ساعت گذشته بررسی می‌شود."
     ],
     "test_notification": [
       "Test notification",
@@ -321,16 +321,8 @@
       "اندازهٔ متن"
     ],
     "digits": [
-      "Digit style",
-      "نوع ارقام"
-    ],
-    "numerical_dates": [
-      "Prefer numerical form of dates",
-      "نمایش عددی تاریخ‌ها"
-    ],
-    "numerical_help": [
-      "Use year/month/day (2000/1/1) instead of 1 January 2000 in hover text and copied dates.",
-      "در متن راهنما و تاریخ‌های کپی‌شده، سال/ماه/روز (۲۰۰۰/۱/۱) به‌جای ۱ ژانویهٔ ۲۰۰۰ نمایش داده می‌شود."
+      "Digits",
+      "ارقام"
     ],
     "copy_numeric": [
       "Copy numerical date",
@@ -357,11 +349,11 @@
       "لاتین"
     ],
     "opacity": [
-      "Background opacity",
-      "میزان کدری پس‌زمینه"
+      "Opacity",
+      "کدری"
     ],
     "scale": [
-      "Widget scale",
+      "Card size",
       "اندازهٔ کارت"
     ],
     "lock": [
@@ -437,20 +429,16 @@
       "مناسبت‌ها"
     ],
     "desktop": [
-      "Desktop & startup",
-      "میزکار و راه‌اندازی"
+      "Desktop",
+      "میزکار"
     ],
     "accent": [
-      "Accent color",
-      "رنگ تأکید"
+      "Color",
+      "رنگ"
     ],
     "timezone": [
-      "Timezone",
-      "منطقهٔ زمانی"
-    ],
-    "tehran": [
-      "Tehran",
-      "تهران"
+      "Today follows",
+      "امروز بر اساس"
     ],
     "system": [
       "System default",
@@ -463,10 +451,6 @@
     "gregorian_cells": [
       "Gregorian day numbers",
       "روزهای میلادی در جدول"
-    ],
-    "hijri_column": [
-      "Hijri date column",
-      "ستون تاریخ قمری"
     ],
     "countdown": [
       "Next public holiday",
@@ -521,8 +505,8 @@
       "جمعه · تعطیلی هفتگی"
     ],
     "coverage": [
-      "Verified 1405 dates & holidays • Hijri only in 1405",
-      "تاریخ‌ها و تعطیلات ۱۴۰۵ تأیید شده · قمری فقط در ۱۴۰۵"
+      "Dates and holidays for 1405 are verified. Hijri dates are available for that year only.",
+      "تاریخ‌ها و تعطیلات ۱۴۰۵ تأیید شده‌اند. تاریخ قمری فقط برای همین سال در دسترس است."
     ],
     "startup_help": [
       "Install Rooz to enable login startup.",
@@ -584,10 +568,6 @@
       "Subtle transitions",
       "حرکت‌های ملایم"
     ],
-    "motion_help": [
-      "Short fades; respects the system animation setting.",
-      "محو شدن کوتاه؛ مطابق تنظیمات حرکت سیستم."
-    ],
     "copy_date": [
       "Copy date",
       "کپی تاریخ"
@@ -604,13 +584,9 @@
       "Classic",
       "ساده"
     ],
-    "season": [
-      "Season",
-      "فصل"
-    ],
     "auto": [
-      "Automatic season",
-      "انتخاب خودکار فصل"
+      "Automatic",
+      "خودکار"
     ],
     "spring": [
       "Spring",
@@ -628,33 +604,13 @@
       "Winter",
       "زمستان"
     ],
-    "accent_source": [
-      "Accent source",
-      "رنگ تأکیدی"
-    ],
-    "custom_accent": [
-      "Custom accent",
-      "رنگ دلخواه"
-    ],
-    "show_artwork": [
-      "Scenic artwork",
-      "تصویر منظره"
-    ],
     "artwork_intensity": [
-      "Artwork intensity",
-      "شدت تصویر زمینه"
+      "Landscape",
+      "منظره"
     ],
     "follow_month": [
-      "Follow displayed month",
-      "ظاهر مطابق ماه نمایش‌داده‌شده"
-    ],
-    "follow_help": [
-      "Only the calendar follows the browsed month in automatic seasonal mode.",
-      "فقط در حالت فصلی خودکار، ظاهر تقویم با ماه نمایش‌داده‌شده تغییر می‌کند."
-    ],
-    "gregorian_column": [
-      "Gregorian date in widget",
-      "نمایش تاریخ میلادی در ویجت"
+      "Calendar takes the color of the month you view",
+      "تقویم به رنگ فصلِ ماهی که می‌بینید درآید"
     ],
     "calendar": [
       "Calendar",
@@ -775,6 +731,90 @@
     "config_recovered": [
       "Invalid preferences were backed up. Default settings are in use.",
       "از تنظیمات نامعتبر نسخهٔ پشتیبان تهیه شد. تنظیمات پیش‌فرض فعال است."
+    ],
+    "text": [
+      "Text",
+      "متن"
+    ],
+    "card": [
+      "Card",
+      "کارت"
+    ],
+    "vazirmatn": [
+      "Vazirmatn",
+      "وزیرمتن"
+    ],
+    "system_font": [
+      "System",
+      "سیستم"
+    ],
+    "other_font": [
+      "Other",
+      "دیگر"
+    ],
+    "font_name": [
+      "Font name",
+      "نام قلم"
+    ],
+    "season_color": [
+      "The season's color",
+      "رنگ فصل"
+    ],
+    "mint": [
+      "Mint",
+      "نعنایی"
+    ],
+    "turquoise": [
+      "Turquoise",
+      "فیروزه‌ای"
+    ],
+    "lapis": [
+      "Lapis",
+      "لاجوردی"
+    ],
+    "saffron": [
+      "Saffron",
+      "زعفرانی"
+    ],
+    "aubergine": [
+      "Aubergine",
+      "بادمجانی"
+    ],
+    "your_color": [
+      "Your color",
+      "رنگ شما"
+    ],
+    "pick_color": [
+      "Choose another color",
+      "انتخاب رنگ دیگر"
+    ],
+    "date_style": [
+      "Date style",
+      "شکل تاریخ"
+    ],
+    "on_card": [
+      "On the card",
+      "روی کارت"
+    ],
+    "in_month": [
+      "In the month",
+      "در جدول ماه"
+    ],
+    "hijri_date": [
+      "Hijri date",
+      "تاریخ قمری"
+    ],
+    "gregorian_date": [
+      "Gregorian date",
+      "تاریخ میلادی"
+    ],
+    "reminders": [
+      "Reminders",
+      "یادآورها"
+    ],
+    "card_place": [
+      "Drag the card to place it on your screen.",
+      "برای جابه‌جایی کارت، آن را روی صفحه بکشید."
     ]
   },
   "jmonths": {

@@ -18,15 +18,21 @@ layout, artwork and settings descriptions in this file and in UI_0.3.md.
   660 logical pixels the sidebar becomes a menu in the header.
 - The landscape appears in the leaf and the desktop card only. `theme::veil` darkens
   it as the artwork intensity grows, to keep white text readable.
-- The selected day is the only solid accent fill in the month view. The current page,
-  settings section and season use a tint with accent text. Today keeps its outline.
+- The selected day is the only solid accent fill in the month view. The current page has a
+  tint with accent text and the current tab an underline. Today keeps its outline.
 - Each season tints the background, surfaces and lines as well as the accent.
 - Every month has six rows, so cells keep their size while browsing. Marks have their
   own line above the number, and a legend below the grid explains them.
 - The desktop card keeps its 320 × 236 size and physical date order. Its dates have no
   boxes, and one seasonal mark sits beside the name.
-- Settings use tabs and grouped rows. Percentages use sliders, saved at most ten times
-  a second while dragging. The preview draws the real card.
+- Settings use the same two columns. The live card replaces the day leaf and stays in
+  view. Below it, a picture of the screen shows the card at its real place and size, and
+  people can drag it there. A narrow window puts both above the settings.
+- A setting shows its result instead of describing it: landscapes for seasons, swatches
+  for colors, `۱۲۳` and `123` for digits, today's date for date styles and the next
+  occasion for each filter. Options without effect are hidden.
+- Settings rows sit on the page without boxes. Labels share one column, so controls start
+  on one line. Text on a selected item keeps 4.5:1 with every accent (`theme::TINT`).
 - Switches, checks, sliders, scrollbars, tooltips and menus set their own shape and
   color, because desktop themes such as Arc draw some of them with images.
 

@@ -359,7 +359,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{calendar::gregorian, personal::Item};
+    use crate::{calendar::gregorian, personal::Item, ui::shell::LEAF_WIDTH};
     use chrono::Duration;
     use glib::variant::ToVariant;
     use std::{
@@ -807,7 +807,60 @@ mod tests {
             view.allocated_width() >= 880 && !stacked()
         });
 
+        // Each choice applies at once, and a narrow window keeps the live card.
         app.show(View::Settings);
+        let radio = |name: &str| {
+            all()
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::RadioButton>().ok())
+                .find(|radio| {
+                    WidgetExt::accessible(radio)
+                        .and_then(|accessible| accessible.name())
+                        .is_some_and(|text| text == name)
+                })
+                .unwrap()
+        };
+        let shown = |key: &str| {
+            all()
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+                .any(|label| label.is_mapped() && label.text() == app.locale().t(key))
+        };
+        iterate_until(|| shown("follow_month") && shown("artwork_intensity"));
+        radio(app.locale().t("classic")).clicked();
+        assert_eq!(app.config.borrow().appearance.style, "classic");
+        iterate_until(|| !shown("follow_month") && !shown("artwork_intensity"));
+        radio(app.locale().t("autumn")).clicked();
+        assert_eq!(app.config.borrow().appearance.style, "seasonal");
+        assert_eq!(app.config.borrow().appearance.season, "autumn");
+        radio(app.locale().t("lapis")).clicked();
+        assert_eq!(app.config.borrow().appearance.accent_color, "#3D62C4");
+        app.change(|cfg| cfg.appearance = crate::config::Appearance::default());
+        assert!(radio(app.locale().t("auto")).is_active());
+        assert!(radio(app.locale().t("season_color")).is_active());
+        let preview = all()
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::DrawingArea>().ok())
+            .find(|area| {
+                WidgetExt::accessible(area)
+                    .and_then(|accessible| accessible.name())
+                    .is_some_and(|text| text == app.locale().t("widget_preview"))
+            })
+            .unwrap();
+        let filled = |width: i32| {
+            preview.allocated_width() >= width
+                && (preview.allocated_height() * 320 - preview.allocated_width() * 236).abs() < 640
+        };
+        iterate_until(|| filled(LEAF_WIDTH));
+        iterate_until(|| {
+            view.resize(400, 640);
+            view.allocated_width() < 440 && filled(150)
+        });
+        iterate_until(|| {
+            view.resize(880, 640);
+            view.allocated_width() >= 880 && filled(LEAF_WIDTH)
+        });
+
         let tab = all()
             .into_iter()
             .filter(|widget| widget.is_mapped())
@@ -816,16 +869,9 @@ mod tests {
             .unwrap();
         tab.clicked();
         assert!(tab.style_context().has_class("selected"));
-        let language = all()
-            .into_iter()
-            .find_map(|widget| {
-                widget
-                    .downcast::<gtk::ComboBoxText>()
-                    .ok()
-                    .filter(|combo| combo.active_id().as_deref() == Some("fa"))
-            })
-            .unwrap();
-        language.set_active_id(Some("en"));
+        let language = radio("English");
+        assert!(!language.is_active());
+        language.clicked();
         assert!(!app.locale().rtl);
         assert!(app.locale().persian_digits);
         assert_eq!(app.shell.preferences_section.borrow().as_str(), "dates");

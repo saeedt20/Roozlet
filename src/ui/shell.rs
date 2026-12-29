@@ -49,26 +49,40 @@ impl View {
     }
 }
 
-const LEAF_WIDTH: i32 = 256;
+pub const LEAF_WIDTH: i32 = 256;
 
 /// The month grid with the selected day's leaf beside it, or below it in a narrow window.
-struct Spread {
+pub struct Spread {
     page: gtk::Box,
-    month: gtk::Box,
+    main: gtk::Box,
     leaf: gtk::Box,
-    details: gtk::ScrolledWindow,
+    arranged: Box<dyn Fn(bool)>,
 }
 
 impl Spread {
+    /// `arranged` runs after each change, with whether the columns are side by side.
+    pub fn new(
+        page: gtk::Box,
+        main: gtk::Box,
+        leaf: gtk::Box,
+        arranged: impl Fn(bool) + 'static,
+    ) -> Self {
+        Self {
+            page,
+            main,
+            leaf,
+            arranged: Box::new(arranged),
+        }
+    }
+
     fn arrange(&self, leaf_width: Option<i32>) {
-        let (orientation, policy) = if leaf_width.is_some() {
-            (gtk::Orientation::Horizontal, gtk::PolicyType::Automatic)
+        self.page.set_orientation(if leaf_width.is_some() {
+            gtk::Orientation::Horizontal
         } else {
-            (gtk::Orientation::Vertical, gtk::PolicyType::Never)
-        };
-        self.page.set_orientation(orientation);
+            gtk::Orientation::Vertical
+        });
         self.leaf.set_size_request(leaf_width.unwrap_or(-1), -1);
-        self.details.set_policy(gtk::PolicyType::Never, policy);
+        (self.arranged)(leaf_width.is_some());
     }
 }
 
@@ -86,7 +100,7 @@ pub struct Shell {
     cells: RefCell<HashMap<NaiveDate, gtk::Button>>,
     year_picker: RefCell<Option<gtk::Popover>>,
     picker_anchor: RefCell<Option<gtk::Button>>,
-    spread: RefCell<Option<Spread>>,
+    spread: RefCell<Option<Rc<Spread>>>,
     leaf_width: Cell<Option<i32>>,
     search_entry: gtk::SearchEntry,
     search_mode: gtk::ComboBoxText,
@@ -96,8 +110,7 @@ pub struct Shell {
     search_rtl: Cell<Option<bool>>,
     pub personal_mode: RefCell<String>,
     pub preferences_section: RefCell<String>,
-    pub preferences_built: Cell<bool>,
-    pub preview: RefCell<Option<gtk::DrawingArea>>,
+    preferences: RefCell<Option<Rc<preferences::Page>>>,
     pub notification_status: gtk::Label,
     about_section: RefCell<String>,
 }
@@ -209,8 +222,7 @@ impl Shell {
             search_rtl: Cell::new(None),
             personal_mode: RefCell::new("upcoming".into()),
             preferences_section: RefCell::new("appearance".into()),
-            preferences_built: Cell::new(false),
-            preview: RefCell::new(None),
+            preferences: RefCell::new(None),
             notification_status,
             about_section: RefCell::new("about".into()),
         }
@@ -256,16 +268,16 @@ impl Shell {
         let pane = width - if wide { navigation } else { 0 };
         let scale = app.config.borrow().appearance.text_scale.max(1.);
         let scaled = |value: i32| (f64::from(value) * scale).round() as i32;
-        let Some(month) = self
+        let Some(main) = self
             .spread
             .borrow()
             .as_ref()
-            .map(|spread| spread.month.preferred_width().0)
+            .map(|spread| spread.main.preferred_width().0)
         else {
             return;
         };
         // Stack the leaf before the two columns stop the window from getting narrower.
-        let needed = month + scaled(LEAF_WIDTH) + 80;
+        let needed = main + scaled(LEAF_WIDTH) + 80;
         let leaf_width =
             (pane >= needed).then(|| (pane * 3 / 10).clamp(scaled(LEAF_WIDTH), scaled(360)));
         if self.leaf_width.replace(leaf_width) != leaf_width {
@@ -273,7 +285,8 @@ impl Shell {
             let app = Rc::downgrade(app);
             glib::idle_add_local_once(move || {
                 if let Some(app) = app.upgrade() {
-                    if let Some(spread) = app.shell.spread.borrow().as_ref() {
+                    let spread = app.shell.spread.borrow().clone();
+                    if let Some(spread) = spread {
                         spread.arrange(app.shell.leaf_width.get());
                     }
                 }
@@ -306,7 +319,7 @@ impl Shell {
     }
 
     pub fn invalidate_preferences(&self) {
-        self.preferences_built.set(false);
+        self.preferences.replace(None);
     }
 
     pub fn refresh(&self, app: &Rc<App>) {
@@ -321,12 +334,13 @@ impl Shell {
             View::Search => self.render_search(app),
             View::Personal => entries::render(app, self.pane(view)),
             View::Settings => {
-                if !self.preferences_built.replace(true) {
-                    preferences::render(app, self.pane(view));
-                }
-                if let Some(preview) = self.preview.borrow().as_ref() {
-                    preview.queue_draw();
-                }
+                let built = self.preferences.borrow().clone();
+                let page = built.unwrap_or_else(|| {
+                    let page = Rc::new(preferences::render(app, self.pane(view)));
+                    self.preferences.replace(Some(page.clone()));
+                    page
+                });
+                self.set_spread(page.spread.clone());
                 self.update_personal_status(app);
             }
             View::About => self.render_about(app),
@@ -419,12 +433,17 @@ impl Shell {
         leaf.pack_start(&details, true, true, 0);
         page.pack_start(&leaf, false, false, 0);
         root.pack_start(&page, true, true, 0);
-        let spread = Spread {
-            page,
-            month,
-            leaf,
-            details,
-        };
+        self.set_spread(Rc::new(Spread::new(page, month, leaf, move |wide| {
+            let policy = if wide {
+                gtk::PolicyType::Automatic
+            } else {
+                gtk::PolicyType::Never
+            };
+            details.set_policy(gtk::PolicyType::Never, policy);
+        })));
+    }
+
+    fn set_spread(&self, spread: Rc<Spread>) {
         spread.arrange(self.leaf_width.get());
         self.spread.replace(Some(spread));
     }
@@ -1139,6 +1158,10 @@ impl Shell {
             }
         };
         self.notification_status.set_text(message);
+        let page = self.preferences.borrow().clone();
+        if let Some(page) = page.filter(|_| self.active() == View::Settings) {
+            page.update(app);
+        }
     }
 }
 

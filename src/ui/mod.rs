@@ -101,7 +101,7 @@ pub fn tabs(
     choose: impl Fn(&Rc<App>, &'static str) + Clone + 'static,
 ) -> gtk::Box {
     let loc = app.locale();
-    let tabs = horizontal(3);
+    let tabs = horizontal(18);
     tabs.set_halign(gtk::Align::Start);
     style(&tabs, "tabs");
     for &key in keys {
