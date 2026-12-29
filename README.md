@@ -197,7 +197,7 @@ rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/rooz" "${XDG_DATA_HOME:-$HOME/.local/s
 
 The bundled `1405.2` dataset comes from the University of Tehran Calendar Center's final calendar for 1405. Roozlet shows a coverage message for other years and marks Iranian Hijri dates as unavailable. Some occasions display their Persian titles in the English interface. [Calendar data sources](docs/DATA_SOURCES.md)
 
-Roozlet uses **`Asia/Tehran`** by default. Select **System timezone** in Settings to use your desktop's timezone.
+Roozlet uses **`Asia/Tehran`** by default. Select **System time** in Settings to use your desktop's timezone.
 
 ## Local Storage
 

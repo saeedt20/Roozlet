@@ -1,10 +1,11 @@
 use super::{
     accessible, action, button, card::menu_item, clear, entries, heading, horizontal, preferences,
-    scroll, style, text, theme, vertical, wrapped,
+    scroll, style, tabs, text, theme, vertical, wrapped,
 };
 use crate::{
     app::App,
     calendar::{gregorian, jalali, month_cells, month_length, shift_month, MAX_YEAR, MIN_YEAR},
+    events::Event,
     locale::{CalendarKind, Locale},
     search::{self, DateMode},
 };
@@ -48,6 +49,46 @@ impl View {
     }
 }
 
+pub const LEAF_WIDTH: i32 = 256;
+const SETTINGS_HEIGHT: i32 = 448;
+
+/// The month grid with the selected day's leaf beside it, or below it in a narrow window.
+pub struct Spread {
+    page: gtk::Box,
+    content: gtk::Widget,
+    leaf: gtk::Box,
+    arranged: Box<dyn Fn(bool)>,
+}
+
+impl Spread {
+    /// The columns fit beside each other when `content` has its minimum width, so that
+    /// width must be the same in both layouts. `arranged` runs after each change, with
+    /// whether the columns are side by side.
+    pub fn new(
+        page: gtk::Box,
+        content: impl IsA<gtk::Widget>,
+        leaf: gtk::Box,
+        arranged: impl Fn(bool) + 'static,
+    ) -> Self {
+        Self {
+            page,
+            content: content.upcast(),
+            leaf,
+            arranged: Box::new(arranged),
+        }
+    }
+
+    fn arrange(&self, leaf_width: Option<i32>) {
+        self.page.set_orientation(if leaf_width.is_some() {
+            gtk::Orientation::Horizontal
+        } else {
+            gtk::Orientation::Vertical
+        });
+        self.leaf.set_size_request(leaf_width.unwrap_or(-1), -1);
+        (self.arranged)(leaf_width.is_some());
+    }
+}
+
 pub struct Shell {
     pub window: gtk::ApplicationWindow,
     layout: gtk::Box,
@@ -58,10 +99,14 @@ pub struct Shell {
     stack: gtk::Stack,
     panes: HashMap<&'static str, gtk::Box>,
     active: Cell<View>,
+    /// The window height to return to after Settings.
+    tall: Cell<Option<i32>>,
     chrome: Cell<Option<(bool, View)>>,
     cells: RefCell<HashMap<NaiveDate, gtk::Button>>,
     year_picker: RefCell<Option<gtk::Popover>>,
-    today_button: RefCell<Option<gtk::Button>>,
+    picker_anchor: RefCell<Option<gtk::Button>>,
+    spread: RefCell<Option<Rc<Spread>>>,
+    leaf_width: Cell<Option<i32>>,
     search_entry: gtk::SearchEntry,
     search_mode: gtk::ComboBoxText,
     search_help: gtk::Label,
@@ -70,8 +115,7 @@ pub struct Shell {
     search_rtl: Cell<Option<bool>>,
     pub personal_mode: RefCell<String>,
     pub preferences_section: RefCell<String>,
-    pub preferences_built: Cell<bool>,
-    pub preview: RefCell<Option<gtk::DrawingArea>>,
+    preferences: RefCell<Option<Rc<preferences::Page>>>,
     pub notification_status: gtk::Label,
     about_section: RefCell<String>,
 }
@@ -100,17 +144,18 @@ impl Shell {
         header.set_show_close_button(true);
         window.set_titlebar(Some(&header));
         let menu = gtk::MenuButton::new();
-        menu.add(&theme::icon("open-menu-symbolic"));
+        let menu_icon = theme::icon("open-menu-symbolic");
+        menu_icon.show();
+        menu.add(&menu_icon);
         menu.set_no_show_all(true);
         header.pack_start(&menu);
         let search_button = gtk::Button::new();
         search_button.add(&theme::icon("system-search-symbolic"));
         header.pack_end(&search_button);
 
-        let layout = horizontal(4);
-        let sidebar = vertical(6);
-        sidebar.set_border_width(12);
-        sidebar.set_size_request(146, -1);
+        let layout = horizontal(0);
+        let sidebar = vertical(4);
+        sidebar.set_size_request(158, -1);
         style(&sidebar, "sidebar");
         let navigation = scroll(&sidebar);
         navigation.set_no_show_all(true);
@@ -146,8 +191,10 @@ impl Shell {
         }
         let search_results = vertical(6);
         let search = &panes["search"];
-        search.pack_start(&search_entry, false, false, 0);
-        search.pack_start(&search_mode, false, false, 0);
+        let query = horizontal(8);
+        query.pack_start(&search_entry, true, true, 0);
+        query.pack_start(&search_mode, false, false, 0);
+        search.pack_start(&query, false, false, 0);
         search.pack_start(&search_help, false, false, 0);
         search.pack_start(&search_coverage, false, false, 0);
         search.pack_start(&search_results, false, false, 0);
@@ -166,10 +213,13 @@ impl Shell {
             stack,
             panes,
             active: Cell::new(View::Calendar),
+            tall: Cell::new(None),
             chrome: Cell::new(None),
             cells: RefCell::new(HashMap::new()),
             year_picker: RefCell::new(None),
-            today_button: RefCell::new(None),
+            picker_anchor: RefCell::new(None),
+            spread: RefCell::new(None),
+            leaf_width: Cell::new(Some(LEAF_WIDTH)),
             search_entry,
             search_mode,
             search_help,
@@ -178,8 +228,7 @@ impl Shell {
             search_rtl: Cell::new(None),
             personal_mode: RefCell::new("upcoming".into()),
             preferences_section: RefCell::new("appearance".into()),
-            preferences_built: Cell::new(false),
-            preview: RefCell::new(None),
+            preferences: RefCell::new(None),
             notification_status,
             about_section: RefCell::new("about".into()),
         }
@@ -192,12 +241,11 @@ impl Shell {
         });
         let search = action(app, |app| app.show(View::Search));
         self.search_button.connect_clicked(move |_| search());
-        let sidebar = self.navigation.clone();
-        let menu = self.menu.clone();
+        let weak = Rc::downgrade(app);
         self.layout.connect_size_allocate(move |_, alloc| {
-            let wide = alloc.width() >= 660;
-            sidebar.set_visible(wide);
-            menu.set_visible(!wide);
+            if let Some(app) = weak.upgrade() {
+                app.shell.adapt(&app, alloc.width());
+            }
         });
         let weak = Rc::downgrade(app);
         self.window.connect_key_press_event(move |_, event| {
@@ -218,6 +266,47 @@ impl Shell {
         self.search_entry.connect_activate(move |_| first());
     }
 
+    /// A narrow window moves the navigation to a menu.
+    fn navigate(&self, width: i32) -> bool {
+        let wide = width >= 660;
+        self.navigation.set_visible(wide);
+        self.menu.set_visible(!wide);
+        wide
+    }
+
+    /// The width of the leaf, or nothing when both columns do not fit in the window.
+    fn leaf_width(&self, app: &App, spread: &Spread, width: i32) -> Option<i32> {
+        let wide = self.navigate(width);
+        let navigation = self.navigation.preferred_width().1;
+        let pane = width - if wide { navigation } else { 0 };
+        let scale = app.config.borrow().appearance.text_scale.max(1.);
+        let scaled = |value: i32| (f64::from(value) * scale).round() as i32;
+        // Stack the leaf before the two columns stop the window from getting narrower.
+        let needed = spread.content.preferred_width().0 + scaled(LEAF_WIDTH) + 80;
+        (pane >= needed).then(|| (pane * 3 / 10).clamp(scaled(LEAF_WIDTH), scaled(360)))
+    }
+
+    fn adapt(&self, app: &Rc<App>, width: i32) {
+        let spread = self.spread.borrow().clone();
+        let Some(spread) = spread else {
+            self.navigate(width);
+            return;
+        };
+        let leaf_width = self.leaf_width(app, &spread, width);
+        if self.leaf_width.replace(leaf_width) != leaf_width {
+            // Changing the layout while GTK allocates it would skip the new size.
+            let app = Rc::downgrade(app);
+            glib::idle_add_local_once(move || {
+                if let Some(app) = app.upgrade() {
+                    let spread = app.shell.spread.borrow().clone();
+                    if let Some(spread) = spread {
+                        spread.arrange(app.shell.leaf_width.get());
+                    }
+                }
+            });
+        }
+    }
+
     pub fn active(&self) -> View {
         self.active.get()
     }
@@ -232,18 +321,41 @@ impl Shell {
         }
         self.stack.set_visible_child_name(view.id());
         self.refresh(app);
+        self.layout.show_all();
+        if previous == View::Settings && view != previous {
+            self.grow();
+        } else if view == View::Settings && view != previous {
+            self.shrink(app);
+        }
         self.window.show_all();
-        let wide = self.layout.allocated_width() >= 660;
-        self.navigation.set_visible(wide);
-        self.menu.set_visible(!wide);
+        self.navigate(self.window.size().0);
         self.window.present();
         if view == View::Search {
             self.search_entry.grab_focus();
         }
     }
 
+    /// Settings need less height than the calendar when both columns fit.
+    fn shrink(&self, app: &App) {
+        let (width, height) = self.window.size();
+        let scale = app.config.borrow().appearance.text_scale.max(1.);
+        let short = (f64::from(SETTINGS_HEIGHT) * scale).round() as i32;
+        let spread = self.spread.borrow().clone();
+        let columns = spread.and_then(|spread| self.leaf_width(app, &spread, width));
+        if columns.is_some() && height > short && !self.window.is_maximized() {
+            self.tall.set(Some(height));
+            self.window.resize(width, short);
+        }
+    }
+
+    fn grow(&self) {
+        if let Some(height) = self.tall.take() {
+            self.window.resize(self.window.size().0, height);
+        }
+    }
+
     pub fn invalidate_preferences(&self) {
-        self.preferences_built.set(false);
+        self.preferences.replace(None);
     }
 
     pub fn refresh(&self, app: &Rc<App>) {
@@ -258,12 +370,13 @@ impl Shell {
             View::Search => self.render_search(app),
             View::Personal => entries::render(app, self.pane(view)),
             View::Settings => {
-                if !self.preferences_built.replace(true) {
-                    preferences::render(app, self.pane(view));
-                }
-                if let Some(preview) = self.preview.borrow().as_ref() {
-                    preview.queue_draw();
-                }
+                let built = self.preferences.borrow().clone();
+                let page = built.unwrap_or_else(|| {
+                    let page = Rc::new(preferences::render(app, self.pane(view)));
+                    self.preferences.replace(Some(page.clone()));
+                    page
+                });
+                self.set_spread(page.spread.clone());
                 self.update_personal_status(app);
             }
             View::About => self.render_about(app),
@@ -284,9 +397,14 @@ impl Shell {
         accessible(&self.search_button, loc.t("search"));
         self.search_button.set_tooltip_text(Some(loc.t("search")));
         self.menu.set_tooltip_text(Some(loc.t("open")));
+        let focused = self
+            .window
+            .focused_widget()
+            .is_some_and(|widget| widget.is_ancestor(&self.sidebar));
         clear(&self.sidebar);
         let menu = gtk::Menu::new();
         style(&menu, "rooz");
+        let mut selected = None;
         for (view, icon) in View::ALL.into_iter().zip([
             "x-office-calendar-symbolic",
             "starred-symbolic",
@@ -297,14 +415,16 @@ impl Shell {
         ]) {
             let label = loc.t(view.id());
             let control = button("", label, action(app, move |app| app.show(view)));
-            let child = horizontal(6);
+            let child = horizontal(9);
             child.pack_start(&theme::icon(icon), false, false, 0);
-            let title = wrapped(label, "", loc);
-            title.set_max_width_chars(14);
-            child.pack_start(&title, true, true, 0);
+            child.pack_start(&text(label, "", loc), true, true, 0);
             control.add(&child);
             if current == view {
                 style(&control, "selected");
+                selected = Some(control.clone());
+            }
+            if view == View::Settings {
+                self.sidebar.pack_start(&vertical(0), true, true, 0);
             }
             self.sidebar.pack_start(&control, false, false, 0);
             menu.append(&menu_item(label, action(app, move |app| app.show(view))));
@@ -312,28 +432,67 @@ impl Shell {
         menu.show_all();
         self.menu.set_popup(Some(&menu));
         self.sidebar.show_all();
+        if focused {
+            if let Some(control) = selected {
+                control.grab_focus();
+            }
+        }
     }
 
     fn render_month(&self, app: &Rc<App>, view: View) {
         let root = self.pane(view);
         clear(root);
         self.cells.borrow_mut().clear();
+        self.spread.replace(None);
         let selected = app.selected.get();
         let solar = jalali(selected).unwrap();
         let loc = app.locale();
         let header = self.month_header(app, loc, solar.year, solar.month);
-        root.pack_start(&header, false, false, 0);
         if view == View::Occasions {
+            root.pack_start(&header, false, false, 0);
             self.render_occasions(app, root, solar.year, solar.month);
             return;
         }
+        let month = vertical(8);
+        month.pack_start(&header, false, false, 0);
+        self.render_grid(app, &month, solar.year, solar.month);
+
+        let page = horizontal(16);
+        page.pack_start(&month, true, true, 0);
+        let leaf = vertical(0);
+        style(&leaf, "leaf");
+        leaf.pack_start(&self.leaf_scene(app, selected), false, false, 0);
+        let body = vertical(12);
+        style(&body, "leaf-body");
+        self.render_details(app, &body, selected);
+        let details = scroll(&body);
+        leaf.pack_start(&details, true, true, 0);
+        page.pack_start(&leaf, false, false, 0);
+        root.pack_start(&page, true, true, 0);
+        self.set_spread(Rc::new(Spread::new(page, month, leaf, move |wide| {
+            let policy = if wide {
+                gtk::PolicyType::Automatic
+            } else {
+                gtk::PolicyType::Never
+            };
+            details.set_policy(gtk::PolicyType::Never, policy);
+        })));
+    }
+
+    fn set_spread(&self, spread: Rc<Spread>) {
+        spread.arrange(self.leaf_width.get());
+        self.spread.replace(Some(spread));
+    }
+
+    fn render_grid(&self, app: &Rc<App>, root: &gtk::Box, year: i32, month: u32) {
+        let loc = app.locale();
         let cfg = app.config.borrow();
-        let grid = gtk::Grid::builder()
+        let selected = app.selected.get();
+        let header = gtk::Grid::builder()
             .column_homogeneous(true)
-            .row_spacing(3)
-            .column_spacing(3)
+            .column_spacing(4)
             .build();
-        let weekdays = [
+        for (column, weekday) in [
             Weekday::Sat,
             Weekday::Sun,
             Weekday::Mon,
@@ -341,22 +500,20 @@ impl Shell {
             Weekday::Wed,
             Weekday::Thu,
             Weekday::Fri,
-        ];
-        for (column, weekday) in weekdays.into_iter().enumerate() {
-            let label = text(
-                loc.weekday(weekday, true),
-                if weekday == Weekday::Fri {
-                    "friday"
-                } else {
-                    "muted"
-                },
-                loc,
-            );
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let label = text(loc.weekday(weekday, true), "weekday", loc);
+            if weekday == Weekday::Fri {
+                style(&label, "friday");
+            }
             label.set_xalign(0.5);
             label.set_ellipsize(pango::EllipsizeMode::End);
             label.set_tooltip_text(Some(loc.weekday(weekday, false)));
-            grid.attach(&label, column as i32, 0, 1, 1);
+            header.attach(&label, column as i32, 0, 1, 1);
         }
+        root.pack_start(&header, false, false, 0);
         let items = match app
             .personal
             .borrow()
@@ -370,7 +527,13 @@ impl Shell {
                 Vec::new()
             }
         };
-        for cell in month_cells(solar.year, solar.month) {
+        let grid = gtk::Grid::builder()
+            .column_homogeneous(true)
+            .row_homogeneous(true)
+            .row_spacing(4)
+            .column_spacing(4)
+            .build();
+        for cell in month_cells(year, month) {
             let day = cell.date;
             let holiday = cfg.events.show_public_holidays && app.repo.holiday(day);
             let friday = day.weekday() == Weekday::Fri;
@@ -387,13 +550,31 @@ impl Shell {
             }
             let control = button("", &summary, action(app, move |app| app.select(day, true)));
             style(&control, "day");
+            if holiday {
+                style(&control, "public-holiday");
+            }
             if day == selected {
                 style(&control, "selected");
             }
             if day == app.today.get() {
                 style(&control, "today");
             }
-            let body = vertical(0);
+            // The marks keep their own line, so the numbers align in every cell.
+            let marks = horizontal(2);
+            marks.set_halign(gtk::Align::End);
+            style(&marks, "marks");
+            let occasion = app.repo.visible(day, &cfg.events).next().is_some();
+            for (shown, mark, class) in [
+                (has_entry, "◇", "accent"),
+                (!holiday && occasion, "●", "dot"),
+                (holiday, "◆", "holiday"),
+            ] {
+                if shown {
+                    marks.pack_start(&text(mark, class, loc), false, false, 0);
+                }
+            }
+            let numbers = vertical(0);
+            numbers.set_valign(gtk::Align::Center);
             let number = text(&loc.number(cell.day), "day-number", loc);
             number.set_xalign(0.5);
             if holiday {
@@ -401,80 +582,57 @@ impl Shell {
             } else if friday {
                 style(&number, "friday");
             }
-            body.pack_start(&number, false, false, 0);
-            let mut markers = String::new();
+            numbers.pack_start(&number, false, false, 0);
             if cfg.calendar.show_gregorian_cell_numbers {
-                markers.push_str(&loc.number(day.day()));
+                let gregorian = text(&loc.number(day.day()), "marker", loc);
+                gregorian.set_xalign(0.5);
+                numbers.pack_start(&gregorian, false, false, 0);
             }
-            if holiday {
-                markers.push_str(" ◆");
-            }
-            if !holiday && app.repo.visible(day, &cfg.events).next().is_some() {
-                markers.push_str(" •");
-            }
-            if has_entry {
-                markers.push_str(" ◇");
-            }
-            let marker = text(markers.trim(), "marker", loc);
-            marker.set_xalign(0.5);
-            body.pack_start(&marker, false, false, 0);
+            let body = vertical(0);
+            body.pack_start(&marks, false, false, 0);
+            body.pack_start(&numbers, true, true, 0);
             control.add(&body);
-            grid.attach(&control, cell.column, cell.row + 1, 1, 1);
+            grid.attach(&control, cell.column, cell.row, 1, 1);
             self.cells.borrow_mut().insert(day, control);
         }
-        root.pack_start(&grid, false, false, 0);
-        drop(cfg);
-        self.render_details(app, root, selected);
+        // Six rows in every month keep the cells the same size while browsing.
+        for row in 0..6 {
+            if grid.child_at(0, row).is_none() && grid.child_at(6, row).is_none() {
+                grid.attach(&gtk::Label::new(None), 0, row, 1, 1);
+            }
+        }
+        root.pack_start(&grid, true, true, 0);
+
+        let legend = horizontal(14);
+        legend.set_halign(gtk::Align::Start);
+        legend.set_margin_start(9);
+        for (mark, class, key) in [
+            ("●", "dot", "occasions"),
+            ("◆", "holiday", "holiday"),
+            ("◇", "accent", "personal_result"),
+        ] {
+            let pair = horizontal(5);
+            pair.pack_start(&text(mark, class, loc), false, false, 0);
+            pair.pack_start(&text(loc.t(key), "muted", loc), false, false, 0);
+            legend.pack_start(&pair, false, false, 0);
+        }
+        root.pack_start(&legend, false, false, 0);
     }
 
-    fn month_header(&self, app: &Rc<App>, loc: Locale, year: i32, month: u32) -> gtk::Overlay {
-        let hero = gtk::Overlay::new();
-        style(&hero, "panel");
-        let art = gtk::DrawingArea::new();
-        art.set_size_request(-1, 103);
-        let weak = Rc::downgrade(app);
-        art.connect_draw(move |area, cr| {
-            if let Some(app) = weak.upgrade() {
-                let cfg = app.config.borrow();
-                if cfg.appearance.style == "seasonal"
-                    && cfg.appearance.show_artwork
-                    && cfg.appearance.artwork_intensity > 0.
-                {
-                    let season = theme::season(&cfg, app.today.get(), Some(month));
-                    let (w, h) = (
-                        f64::from(area.allocated_width()),
-                        f64::from(area.allocated_height()),
-                    );
-                    theme::rounded(cr, 0., 0., w, h, 9.);
-                    cr.clip();
-                    app.artwork
-                        .paint(cr, season, w, h, cfg.appearance.artwork_intensity);
-                    theme::source(cr, "#101A28", 0.55);
-                    let _ = cr.paint();
-                }
-            }
-            glib::Propagation::Proceed
-        });
-        hero.add(&art);
-        let cfg = app.config.borrow();
-        if cfg.appearance.style == "seasonal"
-            && cfg.appearance.show_artwork
-            && cfg.appearance.artwork_intensity > 0.
-        {
-            style(&hero, "scenic");
-        }
-        let contents = vertical(5);
-        contents.set_valign(gtk::Align::Center);
-        style(&contents, "hero-overlay");
-        let actions = horizontal(4);
-        actions.set_halign(gtk::Align::Center);
+    fn month_header(&self, app: &Rc<App>, loc: Locale, year: i32, month: u32) -> gtk::Box {
+        let header = horizontal(8);
+        let titles = vertical(0);
         let title = loc.number(format!(
             "{} {year}",
             loc.months(CalendarKind::Shamsi)[month as usize - 1]
         ));
-        let month_title = gtk::Button::with_label(&title);
-        month_title.set_halign(gtk::Align::Center);
-        style(&month_title, "heading");
+        let month_title = gtk::Button::new();
+        let content = horizontal(6);
+        content.pack_start(&text(&title, "", loc), false, false, 0);
+        content.pack_start(&theme::icon("pan-down-symbolic"), false, false, 0);
+        month_title.add(&content);
+        month_title.set_halign(gtk::Align::Start);
+        style(&month_title, "month-title");
         month_title.set_tooltip_text(Some(loc.t("choose_month")));
         accessible(
             &month_title,
@@ -486,7 +644,8 @@ impl Shell {
                 app.shell.open_picker(&app, anchor);
             }
         });
-        contents.pack_start(&month_title, false, false, 0);
+        self.picker_anchor.replace(Some(month_title.clone()));
+        titles.pack_start(&month_title, false, false, 0);
         let first = gregorian(year, month, 1).unwrap();
         let last = gregorian(year, month, month_length(year, month).unwrap()).unwrap();
         let months = loc.months(CalendarKind::Gregorian);
@@ -504,13 +663,19 @@ impl Shell {
             format!("{first_month} {}", first.year())
         };
         let sub = text(&loc.number(range), "muted", loc);
-        sub.set_xalign(0.5);
-        contents.pack_start(&sub, false, false, 0);
+        sub.set_ellipsize(pango::EllipsizeMode::End);
+        sub.set_margin_start(9);
+        titles.pack_start(&sub, false, false, 0);
+        header.pack_start(&titles, true, true, 0);
+
+        let actions = horizontal(2);
+        actions.set_valign(gtk::Align::Center);
         let today = button(
             loc.t("today"),
             loc.t("today_help"),
             action(app, |app| app.shell.go_today(app)),
         );
+        style(&today, "bordered");
         let weak = Rc::downgrade(app);
         today.connect_button_press_event(move |anchor, event| {
             if event.button() == 3 {
@@ -521,7 +686,6 @@ impl Shell {
             }
             glib::Propagation::Proceed
         });
-        self.today_button.replace(Some(today.clone()));
         for (delta, key, arrow) in [
             (-1, "previous_month", if loc.rtl { "›" } else { "‹" }),
             (1, "next_month", if loc.rtl { "‹" } else { "›" }),
@@ -531,82 +695,125 @@ impl Shell {
                 loc.t(key),
                 action(app, move |app| app.shell.move_month(app, delta)),
             );
+            style(&step, "step");
             step.set_sensitive(shift_month(year, month, delta).is_some());
             actions.pack_start(&step, false, false, 0);
             if delta < 0 {
                 actions.pack_start(&today, false, false, 0);
             }
         }
-        contents.pack_start(&actions, false, false, 0);
-        hero.add_overlay(&contents);
-        hero
+        header.pack_end(&actions, false, false, 0);
+        header
     }
 
-    fn render_details(&self, app: &Rc<App>, root: &gtk::Box, day: NaiveDate) {
+    /// The top of the leaf: the selected day's number over the season's landscape.
+    fn leaf_scene(&self, app: &Rc<App>, day: NaiveDate) -> gtk::Overlay {
         let loc = app.locale();
-        let panel = vertical(8);
-        style(&panel, "panel");
-        let details = app.full_date(day);
-        let dates = horizontal(8);
-        let date = wrapped(&details, "day-detail-title", loc);
-        dates.pack_start(&date, true, true, 0);
+        let cfg = app.config.borrow();
+        let solar = jalali(day).unwrap();
+        let scene = gtk::Overlay::new();
+        let art = gtk::DrawingArea::new();
+        art.set_size_request(-1, 172);
+        let weak = Rc::downgrade(app);
+        art.connect_draw(move |area, cr| {
+            if let Some(app) = weak.upgrade() {
+                let cfg = app.config.borrow();
+                let today = app.today.get();
+                let (w, h) = (
+                    f64::from(area.allocated_width()),
+                    f64::from(area.allocated_height()),
+                );
+                // Only the top corners are round. The dates continue below.
+                theme::rounded(cr, 0., 0., w, h + 15., 15.);
+                cr.clip();
+                cr.rectangle(0., 0., w, h);
+                cr.clip();
+                if cfg.appearance.scenic() {
+                    let season = theme::season(&cfg, today, Some(solar.month));
+                    app.artwork
+                        .scene(cr, season, w, h, cfg.appearance.artwork_intensity);
+                } else {
+                    let palette = theme::palette(&cfg, today, Some(solar.month));
+                    theme::source(cr, &palette.accent, 0.12);
+                    let _ = cr.paint();
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        scene.add(&art);
+        let content = vertical(0);
+        content.set_valign(gtk::Align::Center);
+        let date = if cfg.calendar.prefer_numerical_dates {
+            loc.dates(day, &app.repo, true)[0].clone()
+        } else {
+            loc.number(format!(
+                "{} {}",
+                loc.months(CalendarKind::Shamsi)[solar.month as usize - 1],
+                solar.year
+            ))
+        };
+        for (value, class) in [
+            (loc.weekday(day.weekday(), false), "leaf-date"),
+            (loc.number(solar.day).as_str(), "leaf-day"),
+            (date.as_str(), "leaf-date"),
+        ] {
+            let label = text(value, class, loc);
+            label.set_xalign(0.5);
+            content.pack_start(&label, false, false, 0);
+        }
+        scene.add_overlay(&content);
+
         let copy = gtk::MenuButton::new();
         copy.add(&theme::icon("edit-copy-symbolic"));
         copy.set_tooltip_text(Some(loc.t("copy_date")));
         accessible(&copy, loc.t("copy_date"));
+        copy.set_halign(gtk::Align::End);
         copy.set_valign(gtk::Align::Start);
+        copy.set_margin_top(8);
+        copy.set_margin_end(8);
+        // The menu inherits styles from its button's parents, so mark only these two.
+        if cfg.appearance.scenic() {
+            style(&content, "scenic");
+            style(&copy, "over-scene");
+        }
         let menu = gtk::Menu::new();
         style(&menu, "rooz");
         copy_items(app, &menu, day);
         menu.show_all();
         copy.set_popup(Some(&menu));
-        dates.pack_end(&copy, false, false, 0);
-        panel.pack_start(&dates, false, false, 0);
+        scene.add_overlay(&copy);
+        scene
+    }
+
+    fn render_details(&self, app: &Rc<App>, root: &gtk::Box, day: NaiveDate) {
+        let loc = app.locale();
         let cfg = app.config.borrow();
+        let dates = loc.dates(day, &app.repo, cfg.calendar.prefer_numerical_dates);
+        let equivalents = vertical(4);
+        for (key, date) in [("gregorian", &dates[1]), ("hijri", &dates[2])] {
+            let row = horizontal(8);
+            row.pack_start(&text(loc.t(key), "muted", loc), false, false, 0);
+            let value = wrapped(date, "", loc);
+            value.set_xalign(1.);
+            row.pack_end(&value, true, true, 0);
+            equivalents.pack_start(&row, false, false, 0);
+        }
+        root.pack_start(&equivalents, false, false, 0);
+        let divider = || gtk::Separator::new(gtk::Orientation::Horizontal);
+        root.pack_start(&divider(), false, false, 0);
+
         let events: Vec<_> = app.repo.visible(day, &cfg.events).collect();
+        for event in &events {
+            root.pack_start(&occasion(event, loc), false, false, 0);
+        }
         if events.is_empty() {
-            panel.pack_start(
-                &wrapped(app.event_message(day), "muted", loc),
-                false,
-                false,
-                0,
-            );
-        } else {
-            for event in events {
-                let mut title = loc.event_title(event);
-                let tags = event
-                    .categories
-                    .iter()
-                    .map(|key| loc.t(key))
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                if event.is_public_holiday {
-                    title = format!("◆ {title} · {}", loc.t("holiday"));
-                }
-                let entry = vertical(2);
-                entry.pack_start(
-                    &wrapped(
-                        &title,
-                        if event.is_public_holiday {
-                            "holiday"
-                        } else {
-                            ""
-                        },
-                        loc,
-                    ),
-                    false,
-                    false,
-                    0,
-                );
-                entry.pack_start(&wrapped(&tags, "muted", loc), false, false, 0);
-                panel.pack_start(&entry, false, false, 0);
-            }
-            if !app.repo.known(day) {
-                panel.pack_start(&wrapped(loc.t("incomplete"), "muted", loc), false, false, 0);
-            }
+            let message = wrapped(app.event_message(day), "muted", loc);
+            root.pack_start(&message, false, false, 0);
+        } else if !app.repo.known(day) {
+            root.pack_start(&wrapped(loc.t("incomplete"), "muted", loc), false, false, 0);
         }
         drop(cfg);
-        root.pack_start(&panel, false, false, 0);
+        root.pack_start(&divider(), false, false, 0);
         entries::render_day(app, root, day);
     }
 
@@ -619,23 +826,43 @@ impl Shell {
         let mut count = 0;
         for cell in month_cells(year, month) {
             let day = cell.date;
-            for event in app.repo.visible(day, &cfg.events) {
-                let date =
-                    loc.dates(day, &app.repo, cfg.calendar.prefer_numerical_dates)[0].clone();
-                let title = format!(
-                    "{}{} · {date}",
-                    if event.is_public_holiday { "◆ " } else { "" },
-                    loc.event_title(event)
-                );
-                let row = result_button(
-                    &title,
-                    loc.t("open_occasion"),
-                    loc,
-                    action(app, move |app| app.select(day, false)),
-                );
-                root.pack_start(&row, false, false, 0);
-                count += 1;
+            let events: Vec<_> = app.repo.visible(day, &cfg.events).collect();
+            if events.is_empty() {
+                continue;
             }
+            count += events.len();
+            let description = format!("{}\n{}", app.full_date(day), loc.t("open_occasion"));
+            let row = button(
+                "",
+                &description,
+                action(app, move |app| app.select(day, false)),
+            );
+            style(&row, "surface");
+            let body = horizontal(14);
+            let date = vertical(0);
+            date.set_size_request(58, -1);
+            let number = text(&loc.number(cell.day), "entry-date", loc);
+            if events.iter().any(|event| event.is_public_holiday) {
+                style(&number, "holiday");
+            } else if day.weekday() == Weekday::Fri {
+                style(&number, "friday");
+            }
+            for label in [
+                number,
+                text(loc.weekday(day.weekday(), false), "muted", loc),
+            ] {
+                label.set_xalign(0.5);
+                date.pack_start(&label, false, false, 0);
+            }
+            body.pack_start(&date, false, false, 0);
+            let titles = vertical(8);
+            titles.set_valign(gtk::Align::Center);
+            for event in events {
+                titles.pack_start(&occasion(event, loc), false, false, 0);
+            }
+            body.pack_start(&titles, true, true, 0);
+            row.add(&body);
+            root.pack_start(&row, false, false, 0);
         }
         if count == 0 && app.repo.verified_month(year, month) {
             root.pack_start(&wrapped(loc.t("empty"), "muted", loc), false, false, 0);
@@ -686,9 +913,11 @@ impl Shell {
         style(&popover, "rooz");
         popover.add(&content);
         self.year_picker.replace(Some(popover.clone()));
-        fill_picker(app, &content, selected.year);
+        let month = fill_picker(app, &content, selected.year, 0);
         popover.show_all();
         popover.popup();
+        // The popover chooses its own focus while opening, so select the month afterward.
+        month.grab_focus();
     }
 
     fn key(&self, app: &Rc<App>, event: &gdk::EventKey) -> glib::Propagation {
@@ -702,13 +931,13 @@ impl Shell {
             }
             return glib::Propagation::Stop;
         }
+        let picking = self
+            .year_picker
+            .borrow()
+            .as_ref()
+            .is_some_and(WidgetExt::is_visible);
         if val == key::Escape {
-            if self
-                .year_picker
-                .borrow()
-                .as_ref()
-                .is_some_and(WidgetExt::is_visible)
-            {
+            if picking {
                 self.dismiss_picker();
             } else if self.active() == View::Calendar {
                 self.window.hide();
@@ -717,11 +946,12 @@ impl Shell {
             }
             return glib::Propagation::Stop;
         }
-        if !matches!(self.active(), View::Calendar | View::Occasions) {
+        // GTK moves the focus within an open picker.
+        if picking || !matches!(self.active(), View::Calendar | View::Occasions) {
             return glib::Propagation::Proceed;
         }
         if val == key::F10 && event.state().contains(gdk::ModifierType::SHIFT_MASK) {
-            let anchor = self.today_button.borrow().clone();
+            let anchor = self.picker_anchor.borrow().clone();
             if let Some(anchor) = anchor {
                 self.open_picker(app, &anchor);
             }
@@ -867,22 +1097,12 @@ impl Shell {
         clear(root);
         let loc = app.locale();
         let active = self.about_section.borrow().clone();
-        let tabs = horizontal(5);
-        for tab in ["about", "credits", "licenses"] {
-            let control = button(
-                loc.t(tab),
-                "",
-                action(app, move |app| {
-                    app.shell.about_section.replace(tab.into());
-                    app.shell.refresh(app);
-                }),
-            );
-            if tab == active {
-                style(&control, "selected");
-            }
-            tabs.pack_start(&control, false, false, 0);
-        }
-        root.pack_start(&tabs, false, false, 0);
+        let choose = |app: &Rc<App>, tab: &'static str| {
+            app.shell.about_section.replace(tab.into());
+            app.shell.refresh(app);
+        };
+        let sections = ["about", "credits", "licenses"];
+        root.pack_start(&tabs(app, &sections, &active, choose), false, false, 0);
 
         match active.as_str() {
             "credits" => {
@@ -974,10 +1194,16 @@ impl Shell {
             }
         };
         self.notification_status.set_text(message);
+        let page = self.preferences.borrow().clone();
+        if let Some(page) = page.filter(|_| self.active() == View::Settings) {
+            page.update(app);
+        }
     }
 }
 
-fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
+/// Show a year and return the control to focus: the selected month when opening (`step` 0),
+/// or the arrow just used to change the year.
+fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32, step: i32) -> gtk::Button {
     clear(root);
     let loc = app.locale();
     heading(root, loc.t("choose_month"), loc);
@@ -990,7 +1216,7 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         loc.t("previous_year"),
         move || {
             if let (Some(app), Some(widget)) = (weak.upgrade(), widget.upgrade()) {
-                fill_picker(&app, &widget, year - 1);
+                fill_picker(&app, &widget, year - 1, -1).grab_focus();
             }
         },
     );
@@ -1006,7 +1232,7 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         loc.t("next_year"),
         move || {
             if let (Some(app), Some(widget)) = (weak.upgrade(), widget.upgrade()) {
-                fill_picker(&app, &widget, year + 1);
+                fill_picker(&app, &widget, year + 1, 1).grab_focus();
             }
         },
     );
@@ -1020,7 +1246,12 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
     root.pack_start(&grid, false, false, 0);
     let selected = jalali(app.selected.get()).unwrap();
     let today = jalali(app.today.get());
-    let mut selected_button = None;
+    // The first and last years disable one arrow, so keep the focus on the other.
+    let mut focus = if (step < 0 && prev.is_sensitive()) || !next.is_sensitive() {
+        prev
+    } else {
+        next
+    };
     for (index, month) in loc.months(CalendarKind::Shamsi).iter().enumerate() {
         let m = index as u32 + 1;
         let control = button(
@@ -1030,7 +1261,9 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         );
         if (year, m) == (selected.year, selected.month) {
             style(&control, "selected");
-            selected_button = Some(control.clone());
+            if step == 0 {
+                focus = control.clone();
+            }
         }
         if today.is_some_and(|day| (day.year, day.month) == (year, m)) {
             style(&control, "today");
@@ -1038,9 +1271,23 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         grid.attach(&control, (index % 3) as i32, (index / 3) as i32, 1, 1);
     }
     root.show_all();
-    if let Some(control) = selected_button {
-        control.grab_focus();
+    focus
+}
+
+fn occasion(event: &Event, loc: Locale) -> gtk::Box {
+    let holiday = event.is_public_holiday;
+    let mut title = loc.event_title(event);
+    let mut tags: Vec<_> = event.categories.iter().map(|key| loc.t(key)).collect();
+    if holiday {
+        title = format!("◆ {title}");
+        tags.insert(0, loc.t("holiday"));
     }
+    let entry = vertical(1);
+    let class = if holiday { "holiday" } else { "" };
+    entry.pack_start(&wrapped(&title, class, loc), false, false, 0);
+    let tags = tags.join(if loc.rtl { "، " } else { ", " });
+    entry.pack_start(&wrapped(&tags, "muted", loc), false, false, 0);
+    entry
 }
 
 pub fn result_button(
@@ -1050,7 +1297,7 @@ pub fn result_button(
     clicked: impl Fn() + 'static,
 ) -> gtk::Button {
     let control = button("", &format!("{title}\n{detail}"), clicked);
-    style(&control, "bordered");
+    style(&control, "surface");
     let body = vertical(3);
     body.pack_start(&wrapped(title, "", loc), false, false, 0);
     body.pack_start(&wrapped(detail, "muted", loc), false, false, 0);

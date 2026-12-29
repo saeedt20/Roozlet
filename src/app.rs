@@ -359,7 +359,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{calendar::gregorian, personal::Item};
+    use crate::{calendar::gregorian, personal::Item, ui::shell::LEAF_WIDTH};
     use chrono::Duration;
     use glib::variant::ToVariant;
     use std::{
@@ -384,6 +384,7 @@ mod tests {
         </interface></node>
     "#;
 
+    #[track_caller]
     fn iterate_until(predicate: impl Fn() -> bool) {
         let deadline = Instant::now() + WallTime::from_secs(6);
         let context = glib::MainContext::default();
@@ -496,6 +497,88 @@ mod tests {
         iterate_until(|| positions().is_some_and(|(sat, fri)| sat != fri));
         let (sat, fri) = positions().unwrap();
         assert_eq!(sat > fri, loc.rtl);
+    }
+
+    fn check_picker_keys(app: &Rc<App>, day: NaiveDate) {
+        use gdk::keys::constants as key;
+        let window = &app.shell.window;
+        let send = |key: gdk::keys::Key, modifiers| {
+            assert!(gtk::test_widget_send_key(window, *key, modifiers));
+        };
+        let focused_label = || {
+            window
+                .focused_widget()
+                .filter(|widget| widget.ancestor(gtk::Popover::static_type()).is_some())
+                // Arrow keys need the button positions from the first layout.
+                .filter(|widget| widget.allocated_width() > 1)
+                .and_downcast::<gtk::Button>()
+                .and_then(|button| button.label())
+        };
+        let months = app.locale().months(crate::locale::CalendarKind::Shamsi);
+        let wait_for = |month: usize| {
+            iterate_until(|| focused_label().as_deref() == Some(months[month - 1].as_str()));
+            assert_eq!(app.selected.get(), day);
+        };
+        // The picker lays out three months per row, mirrored in Persian. It opens on Mehr.
+        send(key::F10, gdk::ModifierType::SHIFT_MASK);
+        wait_for(7);
+        for (key, month) in [
+            (key::Left, 8),
+            (key::Down, 11),
+            (key::Right, 10),
+            (key::Up, 7),
+        ] {
+            send(key, gdk::ModifierType::empty());
+            wait_for(month);
+        }
+        // Changing the year keeps the focus on its arrow, so it can be pressed again.
+        for (key, month) in [(key::Up, 4), (key::Up, 1)] {
+            send(key, gdk::ModifierType::empty());
+            wait_for(month);
+        }
+        let wait_for_year = |arrow: &str, year: i32| {
+            iterate_until(|| {
+                focused_label().as_deref() == Some(arrow)
+                    && window.focused_widget().is_some_and(|arrow| {
+                        let header = arrow.parent().unwrap();
+                        widgets(&header)
+                            .into_iter()
+                            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+                            .any(|label| label.text() == app.locale().number(year))
+                    })
+            });
+            assert_eq!(app.selected.get(), day);
+        };
+        send(key::Up, gdk::ModifierType::empty());
+        wait_for_year("›", 1405);
+        for year in [1404, 1403] {
+            send(key::Return, gdk::ModifierType::empty());
+            wait_for_year("›", year);
+        }
+        send(key::Left, gdk::ModifierType::empty());
+        wait_for_year("‹", 1403);
+        for year in [1404, 1405] {
+            send(key::Return, gdk::ModifierType::empty());
+            wait_for_year("‹", year);
+        }
+        // Calendar shortcuts must not move the hidden selection while the picker is open.
+        for key in [key::Page_Down, key::Home, key::End] {
+            send(key, gdk::ModifierType::empty());
+        }
+        send(key::Down, gdk::ModifierType::empty());
+        wait_for(3);
+        send(key::Escape, gdk::ModifierType::empty());
+        iterate_until(|| focused_label().is_none());
+        assert_eq!(app.selected.get(), day);
+        assert!(window.is_visible());
+
+        send(key::F10, gdk::ModifierType::SHIFT_MASK);
+        wait_for(7);
+        send(key::Left, gdk::ModifierType::empty());
+        wait_for(8);
+        send(key::Return, gdk::ModifierType::empty());
+        iterate_until(|| app.selected.get() == gregorian(1405, 8, 20).unwrap());
+        app.select(day, false);
     }
 
     #[test]
@@ -635,6 +718,9 @@ mod tests {
         app.show(View::Search);
         assert_eq!(search.text(), "۱۴۰۵/۰۷/۲۰");
         app.select(official_day, false);
+        // The finished page transition drops the focus.
+        iterate_until(|| !shell_stack.is_transition_running());
+        check_picker_keys(&app, official_day);
 
         let add = all()
             .into_iter()
@@ -692,30 +778,150 @@ mod tests {
         );
         assert!(all()
             .into_iter()
+            .filter(|widget| widget.style_context().has_class("day"))
+            .flat_map(|day| widgets(&day))
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .any(|label| label.text().contains('◇')));
+            .any(|label| label.text() == "◇"));
 
+        // A narrow window stacks the day below the month and moves navigation to a menu.
+        let leaf = || {
+            all()
+                .into_iter()
+                .find(|widget| widget.style_context().has_class("leaf"))
+                .unwrap()
+        };
+        let stacked = || leaf().translate_coordinates(&view, 0, 0).unwrap().1 > 300;
+        assert!(!stacked());
+        iterate_until(|| {
+            view.resize(400, 640);
+            view.allocated_width() < 440 && stacked()
+        });
+        let menu_icon = widgets(&view.titlebar().unwrap())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Image>().ok())
+            .any(|icon| {
+                icon.is_mapped() && icon.icon_name().as_deref() == Some("open-menu-symbolic")
+            });
+        assert!(menu_icon);
+        iterate_until(|| {
+            view.resize(880, 640);
+            view.allocated_width() >= 880 && !stacked()
+        });
+
+        // Each choice applies at once, and a narrow window keeps the live card.
         app.show(View::Settings);
-        let sections = all()
+        let radio = |name: &str| {
+            all()
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::RadioButton>().ok())
+                .find(|radio| {
+                    WidgetExt::accessible(radio)
+                        .and_then(|accessible| accessible.name())
+                        .is_some_and(|text| text == name)
+                })
+                .unwrap()
+        };
+        let shown = |key: &str| {
+            all()
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+                .any(|label| label.is_mapped() && label.text() == app.locale().t(key))
+        };
+        iterate_until(|| shown("follow_month") && shown("artwork_intensity"));
+        radio(app.locale().t("classic")).clicked();
+        assert_eq!(app.config.borrow().appearance.style, "classic");
+        iterate_until(|| !shown("follow_month") && !shown("artwork_intensity"));
+        radio(app.locale().t("autumn")).clicked();
+        assert_eq!(app.config.borrow().appearance.style, "seasonal");
+        assert_eq!(app.config.borrow().appearance.season, "autumn");
+        radio(app.locale().t("lapis")).clicked();
+        assert_eq!(app.config.borrow().appearance.accent_color, "#3D62C4");
+        app.change(|cfg| cfg.appearance = crate::config::Appearance::default());
+        assert!(radio(app.locale().t("auto")).is_active());
+        assert!(radio(app.locale().t("season_color")).is_active());
+        let filled = |width: i32| {
+            let preview = all()
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::DrawingArea>().ok())
+                .find(|area| {
+                    WidgetExt::accessible(area)
+                        .and_then(|accessible| accessible.name())
+                        .is_some_and(|text| text == app.locale().t("widget_preview"))
+                })
+                .unwrap();
+            preview.allocated_width() >= width
+                && (preview.allocated_height() * 320 - preview.allocated_width() * 236).abs() < 640
+        };
+        iterate_until(|| filled(LEAF_WIDTH));
+
+        // Settings open in a shorter window, and no section has to scroll in it.
+        app.change(|cfg| {
+            cfg.appearance.font_mode = "custom".into();
+            cfg.personal.notifications_enabled = true;
+        });
+        for language in ["fa", "en"] {
+            app.change(|cfg| cfg.language = language.into());
+            for section in ["appearance", "dates", "events", "desktop"] {
+                let stack = settings_stack();
+                stack.set_visible_child_name(section);
+                let adjustment = stack
+                    .ancestor(gtk::ScrolledWindow::static_type())
+                    .and_downcast::<gtk::ScrolledWindow>()
+                    .unwrap()
+                    .vadjustment();
+                iterate_until(|| {
+                    let page = stack.visible_child().unwrap();
+                    page.is_mapped()
+                        && page.allocated_height() > 100
+                        && !stack.is_transition_running()
+                });
+                assert!(
+                    adjustment.upper() <= adjustment.page_size(),
+                    "{language} {section}: {} > {}",
+                    adjustment.upper(),
+                    adjustment.page_size()
+                );
+            }
+        }
+        app.change(|cfg| {
+            cfg.language = "fa".into();
+            cfg.appearance.font_mode = "vazirmatn".into();
+            cfg.personal.notifications_enabled = false;
+        });
+        settings_stack().set_visible_child_name("appearance");
+        let short = view.allocated_height();
+        app.show(View::Calendar);
+        iterate_until(|| view.allocated_height() >= short + 150);
+        app.show(View::Settings);
+        iterate_until(|| view.allocated_height() == short);
+        iterate_until(|| {
+            view.resize(400, 640);
+            view.allocated_width() < 440 && filled(150)
+        });
+        iterate_until(|| {
+            view.resize(880, 640);
+            view.allocated_width() >= 880 && filled(LEAF_WIDTH)
+        });
+
+        // At every width the layout settles on one or two columns.
+        for width in (600..=880).step_by(6) {
+            iterate_until(|| {
+                view.resize(width, 640);
+                view.size().0 == width && filled(150)
+            });
+        }
+
+        let tab = all()
             .into_iter()
-            .find_map(|widget| {
-                widget
-                    .downcast::<gtk::ComboBoxText>()
-                    .ok()
-                    .filter(|combo| combo.active_id().as_deref() == Some("appearance"))
-            })
+            .filter(|widget| widget.is_mapped())
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some(app.locale().t("dates")))
             .unwrap();
-        sections.set_active_id(Some("dates"));
-        let language = all()
-            .into_iter()
-            .find_map(|widget| {
-                widget
-                    .downcast::<gtk::ComboBoxText>()
-                    .ok()
-                    .filter(|combo| combo.active_id().as_deref() == Some("fa"))
-            })
-            .unwrap();
-        language.set_active_id(Some("en"));
+        tab.clicked();
+        assert!(tab.style_context().has_class("selected"));
+        let language = radio("English");
+        assert!(!language.is_active());
+        language.clicked();
         assert!(!app.locale().rtl);
         assert!(app.locale().persian_digits);
         assert_eq!(app.shell.preferences_section.borrow().as_str(), "dates");
