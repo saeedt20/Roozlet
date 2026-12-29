@@ -686,9 +686,11 @@ impl Shell {
         style(&popover, "rooz");
         popover.add(&content);
         self.year_picker.replace(Some(popover.clone()));
-        fill_picker(app, &content, selected.year);
+        let month = fill_picker(app, &content, selected.year, 0);
         popover.show_all();
         popover.popup();
+        // The popover chooses its own focus while opening, so select the month afterward.
+        month.grab_focus();
     }
 
     fn key(&self, app: &Rc<App>, event: &gdk::EventKey) -> glib::Propagation {
@@ -702,13 +704,13 @@ impl Shell {
             }
             return glib::Propagation::Stop;
         }
+        let picking = self
+            .year_picker
+            .borrow()
+            .as_ref()
+            .is_some_and(WidgetExt::is_visible);
         if val == key::Escape {
-            if self
-                .year_picker
-                .borrow()
-                .as_ref()
-                .is_some_and(WidgetExt::is_visible)
-            {
+            if picking {
                 self.dismiss_picker();
             } else if self.active() == View::Calendar {
                 self.window.hide();
@@ -717,7 +719,8 @@ impl Shell {
             }
             return glib::Propagation::Stop;
         }
-        if !matches!(self.active(), View::Calendar | View::Occasions) {
+        // GTK moves the focus within an open picker.
+        if picking || !matches!(self.active(), View::Calendar | View::Occasions) {
             return glib::Propagation::Proceed;
         }
         if val == key::F10 && event.state().contains(gdk::ModifierType::SHIFT_MASK) {
@@ -977,7 +980,9 @@ impl Shell {
     }
 }
 
-fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
+/// Show a year and return the control to focus: the selected month when opening (`step` 0),
+/// or the arrow just used to change the year.
+fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32, step: i32) -> gtk::Button {
     clear(root);
     let loc = app.locale();
     heading(root, loc.t("choose_month"), loc);
@@ -990,7 +995,7 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         loc.t("previous_year"),
         move || {
             if let (Some(app), Some(widget)) = (weak.upgrade(), widget.upgrade()) {
-                fill_picker(&app, &widget, year - 1);
+                fill_picker(&app, &widget, year - 1, -1).grab_focus();
             }
         },
     );
@@ -1006,7 +1011,7 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         loc.t("next_year"),
         move || {
             if let (Some(app), Some(widget)) = (weak.upgrade(), widget.upgrade()) {
-                fill_picker(&app, &widget, year + 1);
+                fill_picker(&app, &widget, year + 1, 1).grab_focus();
             }
         },
     );
@@ -1020,7 +1025,12 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
     root.pack_start(&grid, false, false, 0);
     let selected = jalali(app.selected.get()).unwrap();
     let today = jalali(app.today.get());
-    let mut selected_button = None;
+    // The first and last years disable one arrow, so keep the focus on the other.
+    let mut focus = if (step < 0 && prev.is_sensitive()) || !next.is_sensitive() {
+        prev
+    } else {
+        next
+    };
     for (index, month) in loc.months(CalendarKind::Shamsi).iter().enumerate() {
         let m = index as u32 + 1;
         let control = button(
@@ -1030,7 +1040,9 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         );
         if (year, m) == (selected.year, selected.month) {
             style(&control, "selected");
-            selected_button = Some(control.clone());
+            if step == 0 {
+                focus = control.clone();
+            }
         }
         if today.is_some_and(|day| (day.year, day.month) == (year, m)) {
             style(&control, "today");
@@ -1038,9 +1050,7 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32) {
         grid.attach(&control, (index % 3) as i32, (index / 3) as i32, 1, 1);
     }
     root.show_all();
-    if let Some(control) = selected_button {
-        control.grab_focus();
-    }
+    focus
 }
 
 pub fn result_button(

@@ -498,6 +498,88 @@ mod tests {
         assert_eq!(sat > fri, loc.rtl);
     }
 
+    fn check_picker_keys(app: &Rc<App>, day: NaiveDate) {
+        use gdk::keys::constants as key;
+        let window = &app.shell.window;
+        let send = |key: gdk::keys::Key, modifiers| {
+            assert!(gtk::test_widget_send_key(window, *key, modifiers));
+        };
+        let focused_label = || {
+            window
+                .focused_widget()
+                .filter(|widget| widget.ancestor(gtk::Popover::static_type()).is_some())
+                // Arrow keys need the button positions from the first layout.
+                .filter(|widget| widget.allocated_width() > 1)
+                .and_downcast::<gtk::Button>()
+                .and_then(|button| button.label())
+        };
+        let months = app.locale().months(crate::locale::CalendarKind::Shamsi);
+        let wait_for = |month: usize| {
+            iterate_until(|| focused_label().as_deref() == Some(months[month - 1].as_str()));
+            assert_eq!(app.selected.get(), day);
+        };
+        // The picker lays out three months per row, mirrored in Persian. It opens on Mehr.
+        send(key::F10, gdk::ModifierType::SHIFT_MASK);
+        wait_for(7);
+        for (key, month) in [
+            (key::Left, 8),
+            (key::Down, 11),
+            (key::Right, 10),
+            (key::Up, 7),
+        ] {
+            send(key, gdk::ModifierType::empty());
+            wait_for(month);
+        }
+        // Changing the year keeps the focus on its arrow, so it can be pressed again.
+        for (key, month) in [(key::Up, 4), (key::Up, 1)] {
+            send(key, gdk::ModifierType::empty());
+            wait_for(month);
+        }
+        let wait_for_year = |arrow: &str, year: i32| {
+            iterate_until(|| {
+                focused_label().as_deref() == Some(arrow)
+                    && window.focused_widget().is_some_and(|arrow| {
+                        let header = arrow.parent().unwrap();
+                        widgets(&header)
+                            .into_iter()
+                            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+                            .any(|label| label.text() == app.locale().number(year))
+                    })
+            });
+            assert_eq!(app.selected.get(), day);
+        };
+        send(key::Up, gdk::ModifierType::empty());
+        wait_for_year("›", 1405);
+        for year in [1404, 1403] {
+            send(key::Return, gdk::ModifierType::empty());
+            wait_for_year("›", year);
+        }
+        send(key::Left, gdk::ModifierType::empty());
+        wait_for_year("‹", 1403);
+        for year in [1404, 1405] {
+            send(key::Return, gdk::ModifierType::empty());
+            wait_for_year("‹", year);
+        }
+        // Calendar shortcuts must not move the hidden selection while the picker is open.
+        for key in [key::Page_Down, key::Home, key::End] {
+            send(key, gdk::ModifierType::empty());
+        }
+        send(key::Down, gdk::ModifierType::empty());
+        wait_for(3);
+        send(key::Escape, gdk::ModifierType::empty());
+        iterate_until(|| focused_label().is_none());
+        assert_eq!(app.selected.get(), day);
+        assert!(window.is_visible());
+
+        send(key::F10, gdk::ModifierType::SHIFT_MASK);
+        wait_for(7);
+        send(key::Left, gdk::ModifierType::empty());
+        wait_for(8);
+        send(key::Return, gdk::ModifierType::empty());
+        iterate_until(|| app.selected.get() == gregorian(1405, 8, 20).unwrap());
+        app.select(day, false);
+    }
+
     #[test]
     #[ignore = "requires an isolated graphical display, XDG profile and D-Bus session"]
     fn gtk_smoke() {
@@ -635,6 +717,9 @@ mod tests {
         app.show(View::Search);
         assert_eq!(search.text(), "۱۴۰۵/۰۷/۲۰");
         app.select(official_day, false);
+        // The finished page transition drops the focus.
+        iterate_until(|| !shell_stack.is_transition_running());
+        check_picker_keys(&app, official_day);
 
         let add = all()
             .into_iter()
