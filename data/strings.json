@@ -44,6 +44,14 @@
       "Gregorian",
       "میلادی"
     ],
+    "hijri": [
+      "Hijri",
+      "قمری"
+    ],
+    "day_entries_empty": [
+      "No notes for this day",
+      "یادداشتی برای این روز نیست"
+    ],
     "go_to_date": [
       "Go to date",
       "رفتن به تاریخ"

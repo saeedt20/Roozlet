@@ -106,32 +106,31 @@ pub fn palette(cfg: &Config, today: NaiveDate, viewed: Option<u32>) -> Palette {
     let season = season(cfg, today, viewed);
     let dark = a.theme == "dark";
     let seasonal = a.style == "seasonal";
-    let (mut bg, fg, muted, panel, line, holiday, accents) = if dark {
-        (
-            "#14252E",
-            "#F0F5F7",
-            "#B8C5CC",
-            "#1D2530",
-            "#314550",
-            "#FF9B92",
-            ["#E99ABB", "#E6C45C", "#F2A15B", "#82C8F4"],
-        )
+    let (fg, muted, holiday) = if dark {
+        ("#F1F4F7", "#B4BECA", "#FF9B92")
     } else {
-        (
-            "#F4F6F5",
-            "#172C35",
-            "#48606B",
-            "#EEEBE5",
-            "#CDD8D7",
-            "#A23330",
-            ["#A63B69", "#805E0C", "#A34D15", "#216995"],
-        )
+        ("#1F2730", "#55606C", "#A23330")
     };
-    if seasonal {
-        bg = if dark { "#171D27" } else { "#F6F4F0" };
-    }
+    // Each season tints the background, raised surface and lines, in that order.
+    let index = SEASONS.iter().position(|name| *name == season).unwrap();
+    let [bg, panel, line, seasonal_accent] = match (dark, seasonal) {
+        (true, true) => [
+            ["#1D1922", "#27222E", "#3B3445", "#E99ABB"],
+            ["#171E1D", "#1F2827", "#303C3A", "#E6C45C"],
+            ["#1F1A19", "#2A2322", "#403634", "#F2A15B"],
+            ["#151C28", "#1D2635", "#2E3B4E", "#82C8F4"],
+        ][index],
+        (false, true) => [
+            ["#F8F3F5", "#FFFFFF", "#E6DADF", "#A63B69"],
+            ["#F4F5EE", "#FFFFFF", "#DDDFD2", "#805E0C"],
+            ["#F8F3ED", "#FFFFFF", "#E6DBD0", "#A34D15"],
+            ["#F1F5F9", "#FFFFFF", "#D8E0E8", "#216995"],
+        ][index],
+        (true, false) => ["#14252E", "#1B2F39", "#314550", "#5FE3AF"],
+        (false, false) => ["#F4F6F5", "#FFFFFF", "#CDD8D7", "#5FE3AF"],
+    };
     let accent = if seasonal && a.accent_source == "seasonal" {
-        accents[SEASONS.iter().position(|name| *name == season).unwrap()].into()
+        seasonal_accent.into()
     } else {
         a.accent_color.clone()
     };
@@ -141,7 +140,8 @@ pub fn palette(cfg: &Config, today: NaiveDate, viewed: Option<u32>) -> Palette {
     } else {
         "#FFFFFF"
     };
-    let background = luminance(rgb(bg));
+    // Raised surfaces sit closer to the text in both themes, so check against them.
+    let background = luminance(rgb(if dark { panel } else { bg }));
     let mut accent_text = accent.clone();
     for _ in 0..40 {
         accent_text = format!(
@@ -181,8 +181,19 @@ pub fn apply(provider: &gtk::CssProvider, cfg: &Config, today: NaiveDate, viewed
     let family = font(cfg).replace(['"', '\\', '\n', '\r'], "");
     let base = palette(cfg, today, None);
     let calendar = palette(cfg, today, viewed);
-    let css = rules(".rooz", &base, &family, cfg) + &rules(".rooz.calendar-theme", &calendar, &family, cfg)
-        + "\nwindow.rooz-card { background: transparent; }\n.rooz .card-control { padding:0; min-height: 0; min-width:0; }";
+    let css = rules(".rooz", &base, &family, cfg)
+        + &rules(".rooz.calendar-theme", &calendar, &family, cfg)
+        + &format!(
+            r#"
+window.rooz-card {{ background: transparent; }}
+.rooz .card-control {{ padding: 0; min-height: 0; min-width: 0; }}
+tooltip, tooltip.background {{ background: {panel}; border: 1px solid {line}; border-radius: 9px; }}
+tooltip label {{ color: {fg}; font-family: "{family}"; text-shadow: none; }}
+"#,
+            panel = calendar.panel,
+            line = calendar.line,
+            fg = calendar.fg,
+        );
     if let Err(error) = provider.load_from_data(css.as_bytes()) {
         eprintln!("Roozlet: {error}");
     }
@@ -206,43 +217,101 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
     format!(
         r#"
 {selector} {{ background: {bg}; color: {fg}; font-family: "{font}"; font-size: {size}px; }}
-{selector} label {{ color: {fg}; }}
+{selector} label {{ color: {fg}; text-shadow: none; }}
+{selector} image {{ -gtk-icon-shadow: none; }}
 {selector} .muted {{ color: {muted}; font-size: {small}px; }}
 {selector} .heading {{ font-size: {heading}px; font-weight: 600; }}
-{selector} decoration {{ border: 1px solid {line}; margin: 0; box-shadow: none; }}
+{selector} decoration {{ background: {bg}; border: 1px solid {line}; margin: 0; box-shadow: none; }}
 {selector} headerbar, {selector} .sidebar {{ background: {panel}; color: {fg}; border-color: {line}; box-shadow: none; }}
-{selector} .panel {{ background: {panel}; border: 1px solid {line}; border-radius: 12px; padding: 12px; }}
-{selector} .hero-overlay {{ padding: 12px; }}
-{selector} .scenic .hero-overlay label, {selector} .scenic .hero-overlay button {{ color: #F4F6F8; }}
-{selector} .scenic .hero-overlay button {{ background-color: alpha(#101A28,.74); }}
-{selector} button {{ background-image: none; background-color: transparent; border: 1px solid transparent; box-shadow: none; border-radius: 9px; color: {fg}; padding: 5px 9px; transition: background-color {duration}; }}
+{selector} .sidebar {{ border: none; padding: 12px 10px; }}
+{selector} .sidebar button {{ padding: 8px 10px; }}
+{selector} .surface {{ background: {panel}; border: 1px solid {line}; border-radius: 12px; padding: 12px; }}
+
+{selector} button {{ background-image: none; background-color: transparent; border: 1px solid transparent; box-shadow: none; text-shadow: none; border-radius: 9px; color: {fg}; padding: 5px 9px; transition: background-color {duration}; outline: 2px solid {accent_text}; outline-offset: -3px; -gtk-outline-radius: 8px; }}
 {selector} button:hover {{ background-color: alpha({accent}, .14); }}
-{selector} button:focus {{ border-color: {accent_text}; }}
 {selector} button:disabled, {selector} button:disabled label {{ color: alpha({muted}, .60); }}
-{selector} button.selected {{ background: {accent}; color: {selected_fg}; }}
+{selector} button.selected {{ background-color: {accent}; color: {selected_fg}; outline-color: {selected_fg}; }}
 {selector} button.selected label {{ color: {selected_fg}; }}
-{selector} .day {{ min-width: 28px; min-height: 36px; padding: 2px; }}
+{selector} .sidebar button.selected, {selector} .tabs button.selected, {selector} .tiles button.selected {{ background-color: alpha({accent}, .16); color: {accent_text}; outline-color: {accent_text}; }}
+{selector} .tiles button.selected {{ border-color: {accent_text}; }}
+{selector} .sidebar button.selected label, {selector} .tabs button.selected label, {selector} .tiles button.selected label {{ color: {accent_text}; font-weight: 600; }}
+{selector} .tabs {{ background: {panel}; border: 1px solid {line}; border-radius: 12px; padding: 3px; }}
+
+{selector} .month-title {{ padding: 2px 8px; }}
+{selector} .month-title label {{ font-size: {month}px; font-weight: 600; }}
+{selector} .step {{ font-size: {heading}px; padding: 0 11px; }}
+{selector} .weekday {{ color: {muted}; font-size: {small}px; }}
+{selector} .day {{ min-width: 28px; min-height: 40px; padding: 2px; border-radius: 11px; }}
 {selector} .day .day-number {{ font-size: {day}px; font-weight: 600; }}
-{selector} .day .marker {{ font-size: {small}px; }}
+{selector} .day .marker {{ font-size: {small}px; color: {muted}; }}
+{selector} .marks {{ min-height: {marks}px; padding: 0 2px; }}
+{selector} .marks label {{ font-size: {mark}px; }}
+{selector} .dot, {selector} .marks .dot {{ font-size: {dot}px; color: {accent_text}; }}
+{selector} .day.public-holiday {{ background-color: alpha({holiday}, .11); }}
+{selector} .day.public-holiday:hover {{ background-color: alpha({holiday}, .20); }}
+{selector} .day.selected {{ background-color: {accent}; }}
 {selector} .today {{ border: 2px solid {accent_text}; }}
 {selector} .today.selected {{ box-shadow: inset 0 0 0 2px {bg}; }}
-{selector} .holiday, {selector} .friday {{ color: {holiday}; }}
+{selector} .holiday, {selector} .friday, {selector} .day .holiday {{ color: {holiday}; }}
+{selector} .day.selected label {{ color: {selected_fg}; }}
 {selector} .accent {{ color: {accent_text}; }}
-{selector} entry, {selector} spinbutton, {selector} combobox button, {selector} button.bordered {{ background-color: alpha({muted},.08); color: {fg}; border-color: {line}; }}
-{selector} switch {{ background-color: {line}; background-image: none; border-color: {line}; }}
-{selector} switch:checked {{ background-color: {accent}; color: {selected_fg}; }}
+
+{selector} .leaf {{ background: {panel}; border: 1px solid {line}; border-radius: 16px; }}
+{selector} .leaf-body {{ padding: 14px; }}
+{selector} .leaf-day {{ margin: 0 0 -18px; font-size: {numeral}px; font-weight: 600; color: {accent_text}; }}
+{selector} .leaf-date {{ font-size: {title}px; font-weight: 600; }}
+{selector} .scenic label {{ color: #FFFFFF; }}
+{selector} button.over-scene {{ color: #FFFFFF; background-color: alpha(#101A28, .45); outline-color: #FFFFFF; }}
+{selector} button.over-scene:hover {{ background-color: alpha(#101A28, .75); }}
+{selector} .entry {{ background: alpha({muted}, .08); border-radius: 10px; padding: 9px; }}
+{selector} .surface .entry-date {{ font-size: {day}px; font-weight: 600; }}
+
+{selector} .rows {{ padding: 2px 12px; }}
+{selector} .rows .row {{ padding: 9px 0; }}
+{selector} .rows .row:not(:first-child) {{ border-top: 1px solid {line}; }}
+{selector} entry, {selector} spinbutton, {selector} combobox button, {selector} button.bordered {{ background-image: none; background-color: alpha({muted},.08); color: {fg}; border-color: {line}; box-shadow: none; }}
+{selector} entry {{ border-radius: 9px; min-height: 30px; }}
+{selector} entry:focus, {selector} spinbutton:focus {{ border-color: {accent_text}; }}
+{selector} button.bordered:hover, {selector} combobox button:hover {{ background-color: alpha({accent}, .14); }}
+{selector} scale {{ min-width: 190px; }}
+{selector} scale trough {{ background: {line}; border: none; border-radius: 9px; min-height: 5px; }}
+{selector} scale highlight {{ background: {accent}; border: none; border-radius: 9px; }}
+{selector} scale slider {{ background: {accent}; border: none; box-shadow: none; }}
+{selector} scale value {{ color: {muted}; min-width: 38px; }}
+{selector} switch {{ background-color: {line}; background-image: none; border: none; border-radius: 99px; box-shadow: none; min-width: 42px; min-height: 22px; font-size: 1px; color: transparent; outline: 2px solid {accent_text}; outline-offset: 2px; -gtk-outline-radius: 99px; }}
+{selector} switch:checked {{ background-color: {accent}; }}
+{selector} switch slider {{ background-color: {fg}; background-image: none; border: 3px solid {line}; border-radius: 99px; box-shadow: none; min-width: 16px; min-height: 16px; margin: 0; }}
+{selector} switch:checked slider {{ background-color: {selected_fg}; border-color: {accent}; }}
+{selector} .dialog-action-area button, {selector} .dialog-action-box button {{ background-color: alpha({muted}, .08); border-color: {line}; margin: 8px 4px; }}
+{selector} .dialog-action-area button.suggested-action, {selector} .dialog-action-box button.suggested-action {{ background-color: {accent}; border-color: {accent}; color: {selected_fg}; }}
+{selector} button.suggested-action label {{ color: {selected_fg}; }}
+{selector} check {{ background-color: alpha({muted}, .10); background-image: none; border: 1px solid {muted}; border-radius: 5px; box-shadow: none; min-width: 16px; min-height: 16px; -gtk-icon-source: none; }}
+{selector} check:checked {{ background-color: {accent}; border-color: {accent}; color: {selected_fg}; -gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }}
 {selector} textview, {selector} textview text {{ background: {panel}; color: {fg}; }}
-{selector} separator {{ background: {line}; }}
-{selector} menu, menu{selector} {{ background: {bg}; color: {fg}; }}
+{selector} separator {{ background: {line}; min-height: 1px; }}
+{selector} scrollbar, {selector} scrollbar trough {{ background: transparent; border: none; box-shadow: none; }}
+{selector} scrollbar slider {{ background: alpha({muted}, .35); border: 3px solid transparent; border-radius: 9px; min-width: 5px; min-height: 36px; }}
+{selector} scrollbar slider:hover {{ background: alpha({muted}, .60); }}
+{selector} popover, popover{selector} {{ background: {panel}; border: 1px solid {line}; border-radius: 12px; }}
+{selector} menu, menu{selector} {{ background: {panel}; color: {fg}; }}
 {selector} menuitem:hover {{ background: alpha({accent},.15); }}
 {selector} .day-detail-title {{ font-weight: 600; }}
-{selector} .preview-primary {{ background: {accent}; padding: 4px 10px; border-radius: 8px; }}
-{selector} .preview-primary label {{ color: {selected_fg}; }}
 "#,
         small = size * 0.87,
+        mark = size * 0.68,
+        marks = size * 1.08,
+        dot = size * 0.45,
+        title = size * 1.15,
         heading = size * 1.5,
-        day = size * 1.40
+        month = size * 1.75,
+        day = size * 1.45,
+        numeral = size * 5.2
     )
+}
+
+/// Stronger artwork needs a stronger veil to keep the text over it readable.
+pub fn veil(alpha: f64, strength: f64) -> f64 {
+    alpha + (1. - alpha) * (strength - 0.65).max(0.)
 }
 
 #[derive(Default)]
@@ -261,6 +330,27 @@ impl Artwork {
                 Pixbuf::from_file_at_scale(path, 1100, 720, true).ok()
             })
             .clone()
+    }
+
+    /// Dark backing keeps white text readable over a bright landscape at any intensity.
+    pub fn scene(
+        &self,
+        cr: &cairo::Context,
+        season: &'static str,
+        width: f64,
+        height: f64,
+        strength: f64,
+    ) {
+        source(cr, "#101A28", 1.);
+        let _ = cr.paint();
+        self.paint(cr, season, width, height, strength);
+        let shade = cairo::LinearGradient::new(0., 0., 0., height);
+        let (r, g, b) = rgb("#101A28");
+        for (stop, alpha) in [(0., 0.34), (0.5, 0.38), (1., 0.60)] {
+            shade.add_color_stop_rgba(stop, r, g, b, veil(alpha, strength));
+        }
+        let _ = cr.set_source(&shade);
+        let _ = cr.paint();
     }
 
     pub fn paint(

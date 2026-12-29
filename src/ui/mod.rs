@@ -92,3 +92,35 @@ pub fn action(app: &Rc<App>, callback: impl Fn(&Rc<App>) + 'static) -> impl Fn()
 pub fn heading(box_: &gtk::Box, value: &str, loc: Locale) {
     box_.pack_start(&wrapped(value, "heading", loc), false, false, 0);
 }
+
+/// A row of buttons with one chosen. Labels shorten before the window has to grow.
+pub fn tabs(
+    app: &Rc<App>,
+    keys: &[&'static str],
+    active: &str,
+    choose: impl Fn(&Rc<App>, &'static str) + Clone + 'static,
+) -> gtk::Box {
+    let loc = app.locale();
+    let tabs = horizontal(3);
+    tabs.set_halign(gtk::Align::Start);
+    style(&tabs, "tabs");
+    for &key in keys {
+        let choose = choose.clone();
+        let control = button(loc.t(key), "", action(app, move |app| choose(app, key)));
+        control.connect_clicked(|control| {
+            let row = control.parent().and_downcast::<gtk::Box>();
+            for other in row.iter().flat_map(ContainerExt::children) {
+                other.style_context().remove_class("selected");
+            }
+            style(control, "selected");
+        });
+        if let Some(label) = control.child().and_downcast::<Label>() {
+            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        }
+        if key == active {
+            style(&control, "selected");
+        }
+        tabs.pack_start(&control, false, false, 0);
+    }
+    tabs
+}

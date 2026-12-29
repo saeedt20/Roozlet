@@ -5,7 +5,7 @@ use crate::{
     config::Config,
     locale::CalendarKind,
 };
-use chrono::Datelike;
+use chrono::{Datelike, NaiveDate};
 use gtk::{cairo, gdk, glib, pango, prelude::*};
 use std::{
     cell::{Cell, RefCell},
@@ -88,12 +88,17 @@ impl Card {
         let handle = Rc::downgrade(app);
         self.canvas.connect_draw(move |area, context| {
             if let Some(app) = handle.upgrade() {
-                app.card.draw(
-                    &app,
-                    context,
-                    area.allocated_width(),
-                    area.allocated_height(),
-                );
+                let card = &app.card;
+                let composited =
+                    WidgetExt::screen(&card.window).is_some_and(|screen| screen.is_composited());
+                context.set_operator(cairo::Operator::Source);
+                let backing = theme::palette(&app.config.borrow(), app.today.get(), None).bg;
+                theme::source(context, backing, if composited { 0. } else { 1. });
+                let _ = context.paint();
+                context.set_operator(cairo::Operator::Over);
+                let size = (area.allocated_width(), area.allocated_height());
+                let scale = card.scale(&app.config.borrow());
+                draw(&app, context, size, scale, composited);
             }
             glib::Propagation::Proceed
         });
@@ -301,21 +306,10 @@ impl Card {
 
         let day = app.today.get();
         let events: Vec<_> = app.repo.visible(day, &cfg.events).collect();
-        let summary = if let Some(event) = events.first() {
-            let mut summary = format!(
-                "{}{}",
-                if event.is_public_holiday { "◆ " } else { "" },
-                loc.event_title(event)
-            );
-            if events.len() > 1 {
-                summary.push_str(&format!(" · {}", loc.more(events.len() - 1)));
-            }
-            summary
-        } else {
-            app.event_message(day).into()
-        };
+        let summary = summary(app, day);
         self.occasion.set_size_request(px(288.), px(23. * ts));
-        self.fixed.move_(&self.occasion, px(16.), px(192. * ts));
+        self.fixed
+            .move_(&self.occasion, px(16.), px(OCCASION_Y * ts));
         self.occasion.set_label(&summary);
         if let Some(label) = self.occasion.child().and_downcast::<gtk::Label>() {
             label.set_ellipsize(pango::EllipsizeMode::End);
@@ -421,198 +415,204 @@ impl Card {
         self.context_menu.replace(Some(menu.clone()));
         menu.popup_at_pointer(Some(event));
     }
+}
 
-    fn draw(&self, app: &App, cr: &cairo::Context, w: i32, h: i32) {
-        use theme::{rounded, source};
-        let cfg = app.config.borrow();
-        let a = &cfg.appearance;
-        let loc = app.locale();
-        let today = app.today.get();
-        let palette = theme::palette(&cfg, today, None);
-        let (w, h) = (f64::from(w), f64::from(h));
-        let s = self.scale(&cfg);
-        let ts = a.text_scale;
-        let ys = ts.max(1.);
-        let composited =
-            WidgetExt::screen(&self.window).is_some_and(|screen| screen.is_composited());
-        cr.set_operator(cairo::Operator::Source);
-        source(cr, palette.bg, if composited { 0. } else { 1. });
-        let _ = cr.paint();
-        cr.set_operator(cairo::Operator::Over);
-        let _ = cr.save();
-        rounded(cr, 0., 0., w, h, 18. * s);
-        cr.clip();
-        source(
-            cr,
-            palette.bg,
-            if composited { a.background_opacity } else { 1. },
-        );
-        let _ = cr.paint();
-        if a.style == "seasonal" && a.show_artwork && a.artwork_intensity > 0. {
-            app.artwork
-                .paint(cr, palette.season, w, h, a.artwork_intensity * 0.58);
-            let shade = cairo::LinearGradient::new(0., 0., 0., h);
-            let (r, g, b) = theme::rgb(palette.bg);
-            shade.add_color_stop_rgba(0., r, g, b, 0.12);
-            shade.add_color_stop_rgba(0.42, r, g, b, 0.62);
-            shade.add_color_stop_rgba(1., r, g, b, 0.94);
-            let _ = cr.set_source(&shade);
-            let _ = cr.paint();
+const OCCASION_Y: f64 = 180.;
+
+fn summary(app: &App, day: NaiveDate) -> String {
+    let cfg = app.config.borrow();
+    let loc = app.locale();
+    let events: Vec<_> = app.repo.visible(day, &cfg.events).collect();
+    let Some(event) = events.first() else {
+        return app.event_message(day).into();
+    };
+    let mark = if event.is_public_holiday { "◆ " } else { "" };
+    let mut summary = format!("{mark}{}", loc.event_title(event));
+    if events.len() > 1 {
+        summary.push_str(&format!(" · {}", loc.more(events.len() - 1)));
+    }
+    summary
+}
+
+/// Draw the card for Settings. The desktop card shows its occasion in a real button instead.
+pub fn draw_preview(app: &App, cr: &cairo::Context, (w, h): (i32, i32)) {
+    let cfg = app.config.borrow();
+    let text_scale = cfg.appearance.text_scale;
+    let scale = f64::from(h) / (236. * text_scale.max(1.));
+    let width = 320. * scale;
+    cr.translate((f64::from(w) - width) / 2., 0.);
+    let _ = cr.save();
+    draw(app, cr, (width.round() as i32, h), scale, true);
+    let _ = cr.restore();
+    cr.scale(scale, scale);
+    let palette = theme::palette(&cfg, app.today.get(), None);
+    theme::source(cr, palette.fg, 1.);
+    cr.move_to(24., (OCCASION_Y + 1.) * text_scale.max(1.));
+    theme::cairo_text(
+        cr,
+        &summary(app, app.today.get()),
+        &theme::font(&cfg),
+        13. * text_scale,
+        pango::Weight::Normal,
+        pango::Alignment::Center,
+        272.,
+    );
+}
+
+fn draw(app: &App, cr: &cairo::Context, (w, h): (i32, i32), s: f64, composited: bool) {
+    use theme::{rounded, source};
+    let cfg = app.config.borrow();
+    let a = &cfg.appearance;
+    let loc = app.locale();
+    let today = app.today.get();
+    let palette = theme::palette(&cfg, today, None);
+    let (w, h) = (f64::from(w), f64::from(h));
+    let ts = a.text_scale;
+    let ys = ts.max(1.);
+    let _ = cr.save();
+    rounded(cr, 0., 0., w, h, 18. * s);
+    cr.clip();
+    let opacity = if composited { a.background_opacity } else { 1. };
+    source(cr, palette.bg, opacity);
+    let _ = cr.paint();
+    if a.scenic() {
+        app.artwork
+            .paint(cr, palette.season, w, h, a.artwork_intensity * opacity);
+        // The landscape stays clear behind the large day and fades out below it.
+        let shade = cairo::LinearGradient::new(0., 0., 0., h);
+        let (r, g, b) = theme::rgb(palette.bg);
+        let stops = if a.theme == "dark" {
+            [(0., 0.42), (0.45, 0.52), (0.74, 0.88), (1., 0.95)]
+        } else {
+            [(0., 0.62), (0.45, 0.72), (0.74, 0.92), (1., 0.96)]
+        };
+        for (stop, alpha) in stops {
+            let alpha = theme::veil(alpha, a.artwork_intensity);
+            shade.add_color_stop_rgba(stop, r, g, b, alpha);
         }
-        let _ = cr.restore();
-        rounded(cr, 0.5, 0.5, w - 1., h - 1., 18. * s);
-        source(cr, palette.muted, 0.35);
-        cr.set_line_width(1.);
-        let _ = cr.stroke();
-        cr.scale(s, s);
+        let _ = cr.set_source(&shade);
+        let _ = cr.paint();
+    }
+    let _ = cr.restore();
+    rounded(cr, 0.5, 0.5, w - 1., h - 1., 18. * s);
+    source(cr, palette.muted, 0.30);
+    cr.set_line_width(1.);
+    let _ = cr.stroke();
+    cr.scale(s, s);
 
-        let font = theme::font(&cfg);
-        let draw_text = |value: &str, x, y, width, size, color: &str, weight, align| {
-            source(cr, color, 1.);
-            cr.move_to(x, y);
-            theme::cairo_text(cr, value, &font, size * ts, weight, align, width);
-        };
-        use pango::{
-            Alignment::{Center, Left, Right},
-            Weight::{Normal, Semibold},
-        };
-        let rtl = loc.rtl;
-        draw_text(
-            if rtl { "روزلت" } else { "Roozlet" },
-            if rtl { 54. } else { 40. },
-            11.,
-            228.,
-            12.,
+    let font = theme::font(&cfg);
+    let draw_text = |value: &str, x, y, width, size, color: &str, weight, align| {
+        source(cr, color, 1.);
+        cr.move_to(x, y);
+        theme::cairo_text(cr, value, &font, size * ts, weight, align, width);
+    };
+    use pango::{
+        Alignment::{Center, Left, Right},
+        Weight::{Normal, Semibold},
+    };
+    let rtl = loc.rtl;
+    draw_text(
+        if rtl { "روزلت" } else { "Roozlet" },
+        if rtl { 54. } else { 40. },
+        11.,
+        228.,
+        11.,
+        palette.fg,
+        Normal,
+        if rtl { Right } else { Left },
+    );
+    if a.style == "seasonal" {
+        season_mark(
+            cr,
+            palette.season,
+            if rtl { 296. } else { 23. },
+            20.,
+            7.,
+            &palette.accent_text,
+        );
+    }
+
+    let solar = jalali(clamp_day(today)).unwrap();
+    let months = loc.months(CalendarKind::Shamsi);
+    for (value, y, size, color, weight) in [
+        (
+            loc.weekday(today.weekday(), false).to_string(),
+            38.,
+            13.,
+            palette.fg,
+            Normal,
+        ),
+        (
+            loc.number(solar.day),
+            47.,
+            60.,
+            palette.accent_text.as_str(),
+            Semibold,
+        ),
+        (
+            loc.number(format!(
+                "{} {}",
+                months[solar.month as usize - 1],
+                solar.year
+            )),
+            131.,
+            14.,
             palette.fg,
             Semibold,
-            if rtl { Right } else { Left },
+        ),
+    ] {
+        draw_text(&value, 100., y * ys, 120., size, color, weight, Center);
+    }
+
+    let mut sides = Vec::new();
+    if cfg.calendar.show_gregorian_column {
+        sides.push((
+            CalendarKind::Gregorian,
+            Some((today.year(), today.month(), today.day())),
+            14.,
+        ));
+    }
+    if cfg.calendar.show_hijri_column {
+        sides.push((CalendarKind::Hijri, app.repo.hijri(today), 218.));
+    }
+    for (kind, date, x) in sides {
+        let (day, month, year) = date.map_or_else(
+            || ("—".into(), loc.t("hijri_unavailable"), String::new()),
+            |(y, m, d)| {
+                (
+                    loc.number(d),
+                    loc.months(kind)[m as usize - 1].as_str(),
+                    loc.number(y),
+                )
+            },
         );
-        if a.style == "seasonal" {
-            season_mark(
-                cr,
-                palette.season,
-                if rtl { 296. } else { 23. },
-                20.,
-                8.,
-                &palette.accent_text,
-            );
+        for (value, y, size, color, weight) in [
+            (day.as_str(), 76., 23., palette.fg, Semibold),
+            (month, 114., 11., palette.fg, Normal),
+            (year.as_str(), 133., 10., palette.muted, Normal),
+        ] {
+            draw_text(value, x, y * ys, 88., size, color, weight, Center);
         }
+    }
+    source(cr, palette.muted, 0.22);
+    cr.move_to(24., 171. * ys);
+    cr.line_to(296., 171. * ys);
+    let _ = cr.stroke();
+    if cfg.calendar.show_next_public_holiday {
+        let next = app.repo.next_holiday(today).map_or_else(
+            || loc.t("no_next").into(),
+            |(_, count)| loc.remaining(count),
+        );
         draw_text(
-            loc.weekday(today.weekday(), false),
+            &next,
             16.,
-            39. * ys,
+            207. * ys,
             288.,
-            11.,
+            10.,
             palette.muted,
             Normal,
             Center,
         );
-
-        let solar = jalali(clamp_day(today)).unwrap();
-        let mut date_slots = vec![(
-            CalendarKind::Shamsi,
-            Some((solar.year, solar.month, solar.day)),
-            110.,
-            100.,
-        )];
-        if cfg.calendar.show_gregorian_column {
-            date_slots.push((
-                CalendarKind::Gregorian,
-                Some((today.year(), today.month(), today.day())),
-                14.,
-                88.,
-            ));
-        }
-        if cfg.calendar.show_hijri_column {
-            date_slots.push((CalendarKind::Hijri, app.repo.hijri(today), 218., 88.));
-        }
-        for (kind, date, x, width) in date_slots {
-            let primary = kind == CalendarKind::Shamsi;
-            let (num, month, year) = date.map_or_else(
-                || ("—".into(), loc.t("unavailable"), "—".into()),
-                |(y, m, d)| {
-                    (
-                        loc.number(d),
-                        loc.months(kind)[m as usize - 1].as_str(),
-                        loc.number(y),
-                    )
-                },
-            );
-            rounded(
-                cr,
-                x,
-                if primary { 62. * ys } else { 75. * ys },
-                width,
-                if primary { 120. * ys } else { 107. * ys },
-                12.,
-            );
-            let color = if primary {
-                &palette.accent
-            } else {
-                palette.muted
-            };
-            source(cr, color, if primary { 0.16 } else { 0.04 });
-            let _ = cr.fill_preserve();
-            source(cr, color, if primary { 0.7 } else { 0.16 });
-            let _ = cr.stroke();
-            if primary && a.style == "seasonal" {
-                season_mark(cr, palette.season, 160., 78. * ys, 8., &palette.accent_text);
-            }
-            draw_text(
-                &num,
-                x + 3.,
-                if primary { 89. * ys } else { 99. * ys },
-                width - 6.,
-                if primary { 34. } else { 24. },
-                if primary {
-                    &palette.accent_text
-                } else {
-                    palette.fg
-                },
-                Semibold,
-                Center,
-            );
-            draw_text(
-                month,
-                x + 3.,
-                140. * ys,
-                width - 6.,
-                10.5,
-                palette.fg,
-                Normal,
-                Center,
-            );
-            draw_text(
-                &year,
-                x + 3.,
-                161. * ys,
-                width - 6.,
-                10.,
-                palette.muted,
-                Normal,
-                Center,
-            );
-        }
-        source(cr, palette.line, 0.85);
-        cr.move_to(16., 188. * ys);
-        cr.line_to(304., 188. * ys);
-        let _ = cr.stroke();
-        if cfg.calendar.show_next_public_holiday {
-            let next = app.repo.next_holiday(today).map_or_else(
-                || loc.t("no_next").into(),
-                |(_, count)| loc.remaining(count),
-            );
-            draw_text(
-                &next,
-                16.,
-                218. * ys,
-                288.,
-                9.,
-                palette.muted,
-                Normal,
-                Center,
-            );
-        }
     }
 }
 

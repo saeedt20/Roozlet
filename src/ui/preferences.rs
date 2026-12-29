@@ -1,14 +1,15 @@
 use super::{
-    accessible, action, button, clear, heading, horizontal, style, theme, vertical, wrapped,
+    accessible, action, button, card::draw_preview, clear, horizontal, style, tabs, theme,
+    vertical, wrapped,
 };
 use crate::{
     app::App,
     config::{self, Appearance, Config, CATEGORIES, SEASONS},
     locale::Locale,
 };
-use gtk::{gdk, glib, pango, prelude::*};
+use gtk::{gdk, glib, prelude::*};
 use serde_json::Value;
-use std::{path::Path, rc::Rc};
+use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
 
 const SECTIONS: [&str; 4] = ["appearance", "dates", "events", "desktop"];
 
@@ -21,38 +22,39 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
         loc,
         settings: serde_json::to_value(&cfg).expect("preferences serialize"),
     };
-    let selector = gtk::ComboBoxText::new();
-    for key in SECTIONS {
-        selector.append(Some(key), loc.t(key));
-    }
-    selector.set_active_id(Some(&app.shell.preferences_section.borrow()));
-    accessible(&selector, loc.t("settings"));
-    pane.pack_start(&selector, false, false, 0);
     let stack = gtk::Stack::new();
     stack.set_vhomogeneous(false);
     stack.set_hhomogeneous(false);
     stack.set_transition_type(theme::control_transition(&cfg));
     stack.set_transition_duration(140);
+    let section = app.shell.preferences_section.borrow().clone();
+    let target = stack.clone();
+    let sections = tabs(app, &SECTIONS, &section, move |app, key| {
+        app.shell.preferences_section.replace(key.into());
+        target.set_visible_child_name(key);
+    });
+    pane.pack_start(&sections, false, false, 0);
     pane.pack_start(&stack, false, false, 0);
 
-    let appearance = group(&stack, "appearance", loc);
-    let dates = group(&stack, "dates", loc);
-    let events = group(&stack, "events", loc);
-    let desktop = group(&stack, "desktop", loc);
-    stack.set_visible_child_name(&app.shell.preferences_section.borrow());
-    let weak = Rc::downgrade(app);
-    selector.connect_changed(move |selector| {
-        if let (Some(app), Some(id)) = (weak.upgrade(), selector.active_id()) {
-            app.shell.preferences_section.replace(id.to_string());
-            stack.set_visible_child_name(&id);
-        }
-    });
+    let appearance = group(&stack, "appearance");
+    let dates = group(&stack, "dates");
+    let events = group(&stack, "events");
+    let desktop = group(&stack, "desktop");
+    stack.set_visible_child_name(&section);
 
     let preview = preview(app);
     appearance.pack_start(&preview, false, false, 0);
     app.shell.preview.replace(Some(preview));
+    let look = rows(&appearance);
     prefs.combo(
-        &appearance,
+        &look,
+        "theme",
+        "appearance",
+        "theme",
+        &[("dark", "dark"), ("light", "light")],
+    );
+    prefs.combo(
+        &look,
         "style",
         "appearance",
         "style",
@@ -65,23 +67,13 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
         (SEASONS[2], SEASONS[2]),
         (SEASONS[3], SEASONS[3]),
     ];
-    let seasons = prefs.combo(
-        &appearance,
-        "season",
-        "appearance",
-        "season",
-        &season_options,
-    );
-    appearance.pack_start(&season_tiles(app, &seasons), false, false, 0);
+    let seasons = prefs.combo(&look, "season", "appearance", "season", &season_options);
+    let tiles = season_tiles(app, &seasons);
+    style(&tiles, "row");
+    style(&tiles, "tiles");
+    look.pack_start(&tiles, false, false, 0);
     prefs.combo(
-        &appearance,
-        "theme",
-        "appearance",
-        "theme",
-        &[("dark", "dark"), ("light", "light")],
-    );
-    prefs.combo(
-        &appearance,
+        &look,
         "accent_source",
         "appearance",
         "accent_source",
@@ -107,44 +99,30 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
             });
         }
     });
-    prefs.row(&appearance, "custom_accent", &accent, None);
+    prefs.row(&look, "custom_accent", &accent, None);
+    let artwork = rows(&appearance);
+    prefs.toggle(&artwork, "show_artwork", "appearance", "show_artwork", None);
+    prefs.number(&artwork, "artwork_intensity", "artwork_intensity", (0., 1.));
     prefs.toggle(
-        &appearance,
-        "show_artwork",
-        "appearance",
-        "show_artwork",
-        None,
-    );
-    prefs.number(
-        &appearance,
-        "artwork_intensity",
-        "artwork_intensity",
-        (0., 1., 0.05),
-    );
-    prefs.toggle(
-        &appearance,
+        &artwork,
         "follow_month",
         "appearance",
         "calendar_follow_viewed_month",
         Some("follow_help"),
     );
     prefs.toggle(
-        &appearance,
+        &artwork,
         "motion_effects",
         "appearance",
         "motion_effects",
         Some("motion_help"),
     );
-    prefs.number(
-        &appearance,
-        "opacity",
-        "background_opacity",
-        (0.5, 1., 0.05),
-    );
-    prefs.number(&appearance, "scale", "widget_scale", (0.8, 1.6, 0.05));
-    prefs.number(&appearance, "text_size", "text_scale", (0.85, 1.4, 0.05));
+    let sizes = rows(&appearance);
+    prefs.number(&sizes, "opacity", "background_opacity", (0.5, 1.));
+    prefs.number(&sizes, "scale", "widget_scale", (0.8, 1.6));
+    prefs.number(&sizes, "text_size", "text_scale", (0.85, 1.4));
     prefs.combo(
-        &appearance,
+        &sizes,
         "font",
         "appearance",
         "font_mode",
@@ -169,7 +147,10 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
             });
         }
     });
-    prefs.row(&appearance, "custom", &font, Some("font_help"));
+    for child in font.children() {
+        style(&child, "bordered");
+    }
+    prefs.row(&sizes, "custom", &font, Some("font_help"));
     if !app.fonts_loaded {
         appearance.pack_start(
             &wrapped(loc.t("font_load_error"), "holiday", loc),
@@ -179,9 +160,8 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
         );
     }
     appearance.pack_start(
-        &button(
+        &plain(
             loc.t("reset_appearance"),
-            "",
             action(app, |app| {
                 app.shell.invalidate_preferences();
                 app.change(|cfg| cfg.appearance = Appearance::default());
@@ -192,28 +172,32 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
         0,
     );
 
+    let language = rows(&dates);
     prefs.combo(
-        &dates,
+        &language,
         "language",
         "",
         "language",
         &[("fa", "فارسی"), ("en", "English")],
     );
     prefs.combo(
-        &dates,
+        &language,
         "digits",
         "",
         "digits",
         &[("persian", "persian"), ("latin", "latin")],
     );
     prefs.combo(
-        &dates,
+        &language,
         "timezone",
         "",
         "timezone",
         &[("Asia/Tehran", "tehran"), ("system", "system")],
     );
-    dates.pack_start(&wrapped(loc.t("zone_help"), "muted", loc), false, false, 0);
+    let help = wrapped(loc.t("zone_help"), "muted", loc);
+    help.set_margin_bottom(9);
+    language.pack_start(&help, false, false, 0);
+    let columns = rows(&dates);
     for (key, field, help) in [
         (
             "numerical_dates",
@@ -225,8 +209,9 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
         ("gregorian_column", "show_gregorian_column", None),
         ("countdown", "show_next_public_holiday", None),
     ] {
-        prefs.toggle(&dates, key, "calendar", field, help);
+        prefs.toggle(&columns, key, "calendar", field, help);
     }
+    let categories = rows(&events);
     for category in CATEGORIES {
         let switch = gtk::Switch::new();
         switch.set_active(
@@ -248,10 +233,10 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
                 });
             }
         });
-        prefs.row(&events, category, &switch, None);
+        prefs.row(&categories, category, &switch, None);
     }
     prefs.toggle(
-        &events,
+        &rows(&events),
         "show_holidays",
         "events",
         "show_public_holidays",
@@ -297,26 +282,27 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
         }
         glib::Propagation::Proceed
     });
-    prefs.row(&desktop, "startup", &startup, Some("startup_help"));
+    prefs.row(&rows(&desktop), "startup", &startup, Some("startup_help"));
+    let placement = rows(&desktop);
     for (key, field) in [
         ("lock", "locked"),
         ("above", "always_on_top"),
         ("all_workspaces", "all_workspaces"),
     ] {
-        prefs.toggle(&desktop, key, "window", field, None);
+        prefs.toggle(&placement, key, "window", field, None);
     }
     desktop.pack_start(
-        &button(
+        &plain(
             loc.t("reset_position"),
-            "",
             action(app, |app| app.reset_position()),
         ),
         false,
         false,
         0,
     );
+    let notifications = rows(&desktop);
     prefs.toggle(
-        &desktop,
+        &notifications,
         "desktop_notifications",
         "personal",
         "notifications_enabled",
@@ -331,11 +317,11 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
         parent.remove(&app.shell.notification_status);
     }
     app.shell.notification_status.set_xalign(0.);
-    desktop.pack_start(&app.shell.notification_status, false, false, 0);
+    app.shell.notification_status.set_margin_bottom(9);
+    notifications.pack_start(&app.shell.notification_status, false, false, 0);
     desktop.pack_start(
-        &button(
+        &plain(
             loc.t("test_notification"),
-            "",
             action(app, |app| {
                 if app.config.borrow().personal.notifications_enabled {
                     app.notifier.test(app);
@@ -359,12 +345,27 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) {
     pane.show_all();
 }
 
-fn group(stack: &gtk::Stack, key: &'static str, loc: Locale) -> gtk::Box {
-    let pane = vertical(10);
+fn group(stack: &gtk::Stack, key: &'static str) -> gtk::Box {
+    let pane = vertical(12);
     pane.show();
     stack.add_named(&pane, key);
-    heading(&pane, loc.t(key), loc);
     pane
+}
+
+/// Related settings on one surface.
+fn rows(group: &gtk::Box) -> gtk::Box {
+    let rows = vertical(0);
+    style(&rows, "surface");
+    style(&rows, "rows");
+    group.pack_start(&rows, false, false, 0);
+    rows
+}
+
+fn plain(label: &str, clicked: impl Fn() + 'static) -> gtk::Button {
+    let control = button(label, "", clicked);
+    control.set_halign(gtk::Align::Start);
+    style(&control, "bordered");
+    control
 }
 
 struct Preferences<'a> {
@@ -381,8 +382,10 @@ impl Preferences<'_> {
         control: &impl IsA<gtk::Widget>,
         help: Option<&str>,
     ) {
-        let row = horizontal(8);
-        let labels = vertical(3);
+        let row = horizontal(12);
+        style(&row, "row");
+        let labels = vertical(2);
+        labels.set_valign(gtk::Align::Center);
         labels.pack_start(&wrapped(self.loc.t(key), "", self.loc), false, false, 0);
         if let Some(help) = help {
             labels.pack_start(
@@ -455,28 +458,37 @@ impl Preferences<'_> {
         self.row(group, key, &control, help);
     }
 
-    fn number(
-        &self,
-        group: &gtk::Box,
-        key: &str,
-        field: &'static str,
-        (min, max, step): (f64, f64, f64),
-    ) {
-        let control = gtk::SpinButton::with_range(min, max, step);
-        control.set_numeric(true);
-        // GTK forces numeric spin buttons to LTR. Inherit the app direction again.
-        control.set_direction(gtk::TextDirection::None);
-        control.set_digits(2);
+    fn number(&self, group: &gtk::Box, key: &str, field: &'static str, (min, max): (f64, f64)) {
+        let control =
+            gtk::Scale::with_range(gtk::Orientation::Horizontal, min * 100., max * 100., 5.);
+        control.set_digits(0);
+        control.set_value_pos(gtk::PositionType::Left);
+        let loc = self.loc;
+        control.connect_format_value(move |_, value| {
+            let unit = if loc.persian_digits { "٪" } else { "%" };
+            format!("{}{unit}", loc.number(value.round()))
+        });
         control.set_value(
             self.settings["appearance"][field]
                 .as_f64()
-                .expect("numerical preference"),
+                .expect("numerical preference")
+                * 100.,
         );
         let weak = Rc::downgrade(self.app);
+        let pending = Rc::new(Cell::new(false));
         control.connect_value_changed(move |control| {
-            if let Some(app) = weak.upgrade() {
-                change(&app, "appearance", field, Value::from(control.value()));
+            // Dragging changes the value many times a second. Save it at most ten times.
+            if pending.replace(true) {
+                return;
             }
+            let (weak, pending, control) = (weak.clone(), pending.clone(), control.downgrade());
+            glib::timeout_add_local_once(Duration::from_millis(100), move || {
+                pending.set(false);
+                if let (Some(app), Some(control)) = (weak.upgrade(), control.upgrade()) {
+                    let value = Value::from(control.value().round() / 100.);
+                    change(&app, "appearance", field, value);
+                }
+            });
         });
         self.row(group, key, &control, None);
     }
@@ -546,70 +558,14 @@ fn season_tiles(app: &Rc<App>, selector: &gtk::ComboBoxText) -> gtk::FlowBox {
 
 fn preview(app: &Rc<App>) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::new();
-    area.set_size_request(-1, 110);
+    area.set_size_request(-1, 190);
     accessible(&area, app.locale().t("widget_preview"));
     let weak = Rc::downgrade(app);
     area.connect_draw(move |area, cr| {
         if let Some(app) = weak.upgrade() {
-            let loc = app.locale();
-            let cfg = app.config.borrow();
-            let today = app.today.get();
-            let palette = theme::palette(&cfg, today, None);
-            let (w, h) = (
-                f64::from(area.allocated_width()),
-                f64::from(area.allocated_height()),
-            );
-            theme::rounded(cr, 0., 0., w, h, 10.);
-            cr.clip();
-            theme::source(cr, palette.panel, 1.);
-            let _ = cr.paint();
-            if cfg.appearance.style == "seasonal"
-                && cfg.appearance.show_artwork
-                && cfg.appearance.artwork_intensity > 0.
-            {
-                app.artwork
-                    .paint(cr, palette.season, w, h, cfg.appearance.artwork_intensity);
-                theme::source(cr, palette.panel, 0.85);
-                let _ = cr.paint();
-            }
-            let family = theme::font(&cfg);
-            let dates = loc.dates(today, &app.repo, cfg.calendar.prefer_numerical_dates);
-            let mut y = 15.;
-            let base = 13. * cfg.appearance.text_scale;
-            for (index, date) in dates.iter().enumerate() {
-                if (index == 1 && !cfg.calendar.show_gregorian_column)
-                    || (index == 2 && !cfg.calendar.show_hijri_column)
-                {
-                    continue;
-                }
-                theme::source(
-                    cr,
-                    if index == 0 {
-                        &palette.accent_text
-                    } else {
-                        palette.fg
-                    },
-                    1.,
-                );
-                cr.move_to(8., y);
-                theme::cairo_text(
-                    cr,
-                    date,
-                    &family,
-                    base,
-                    if index == 0 {
-                        pango::Weight::Semibold
-                    } else {
-                        pango::Weight::Normal
-                    },
-                    pango::Alignment::Center,
-                    w - 16.,
-                );
-                y += base + 8.;
-            }
+            draw_preview(&app, cr, (area.allocated_width(), area.allocated_height()));
         }
         glib::Propagation::Proceed
     });
-    style(&area, "hero");
     area
 }

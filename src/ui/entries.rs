@@ -60,28 +60,27 @@ pub fn render(app: &Rc<App>, root: &gtk::Box) {
         return;
     }
 
-    if !app.config.borrow().personal.notifications_enabled {
-        let enable = button(
+    let notice = horizontal(12);
+    style(&notice, "surface");
+    let control = if app.config.borrow().personal.notifications_enabled {
+        button(
+            loc.t("test_notification"),
+            "",
+            action(app, |app| app.notifier.test(app)),
+        )
+    } else {
+        button(
             loc.t("enable_notifications"),
             "",
             action(app, |app| {
                 app.shell.invalidate_preferences();
                 app.change(|cfg| cfg.personal.notifications_enabled = true);
             }),
-        );
-        root.pack_start(&enable, false, false, 0);
-    } else {
-        root.pack_start(
-            &button(
-                loc.t("test_notification"),
-                "",
-                action(app, |app| app.notifier.test(app)),
-            ),
-            false,
-            false,
-            0,
-        );
-    }
+        )
+    };
+    style(&control, "bordered");
+    control.set_valign(gtk::Align::Center);
+    notice.pack_end(&control, false, false, 0);
     if let Some(parent) = app
         .shell
         .notification_status
@@ -92,7 +91,8 @@ pub fn render(app: &Rc<App>, root: &gtk::Box) {
         app.shell.invalidate_preferences();
     }
     app.shell.notification_status.set_xalign(0.);
-    root.pack_start(&app.shell.notification_status, false, false, 0);
+    app.shell.notification_status.set_margin_bottom(0);
+    notice.pack_start(&app.shell.notification_status, true, true, 0);
     app.shell.update_personal_status(app);
 
     let selected = app.selected.get();
@@ -131,12 +131,12 @@ pub fn render(app: &Rc<App>, root: &gtk::Box) {
         }
         Err(error) => app.personal_failed(&error),
     }
+    root.pack_start(&notice, false, false, 0);
 }
 
 pub fn render_day(app: &Rc<App>, root: &gtk::Box, date: NaiveDate) {
     let loc = app.locale();
-    let panel = vertical(7);
-    style(&panel, "panel");
+    let panel = vertical(8);
     let controls = horizontal(7);
     let title = wrapped(loc.t("personal"), "day-detail-title", loc);
     controls.pack_start(&title, true, true, 0);
@@ -161,7 +161,7 @@ pub fn render_day(app: &Rc<App>, root: &gtk::Box, date: NaiveDate) {
             let count = items.len();
             if count == 0 {
                 panel.pack_start(
-                    &wrapped(loc.t("personal_empty"), "muted", loc),
+                    &wrapped(loc.t("day_entries_empty"), "muted", loc),
                     false,
                     false,
                     0,
@@ -246,7 +246,7 @@ fn add_undo(app: &Rc<App>, root: &gtk::Box) {
 fn entry_row(app: &Rc<App>, occurrence: Occurrence, show_date: bool) -> gtk::Box {
     let loc = app.locale();
     let row = vertical(5);
-    style(&row, "panel");
+    style(&row, if show_date { "surface" } else { "entry" });
     let item = &occurrence.item;
     let day = occurrence.day;
     row.pack_start(
@@ -387,7 +387,12 @@ pub fn edit(app: &Rc<App>, day: NaiveDate, id: Option<&str>) {
     dialog.set_default_size(510, 570);
     dialog.set_default_response(gtk::ResponseType::Accept);
     let discard = dialog.add_button(loc.t("discard"), gtk::ResponseType::Reject);
+    // It appears only after Cancel would lose changes.
+    discard.hide();
     discard.set_no_show_all(true);
+    if let Some(save) = dialog.widget_for_response(gtk::ResponseType::Accept) {
+        style(&save, "suggested-action");
+    }
 
     let root = vertical(9);
     root.set_border_width(14);
@@ -445,6 +450,8 @@ pub fn edit(app: &Rc<App>, day: NaiveDate, id: Option<&str>) {
                 }
             }
         });
+        style(&enable, "bordered");
+        enable.set_halign(gtk::Align::Start);
         root.pack_start(&enable, false, false, 0);
     }
     let body = gtk::TextView::new();

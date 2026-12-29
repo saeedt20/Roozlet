@@ -777,20 +777,45 @@ mod tests {
         );
         assert!(all()
             .into_iter()
+            .filter(|widget| widget.style_context().has_class("day"))
+            .flat_map(|day| widgets(&day))
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .any(|label| label.text().contains('◇')));
+            .any(|label| label.text() == "◇"));
+
+        // A narrow window stacks the day below the month and moves navigation to a menu.
+        let leaf = || {
+            all()
+                .into_iter()
+                .find(|widget| widget.style_context().has_class("leaf"))
+                .unwrap()
+        };
+        let stacked = || leaf().translate_coordinates(&view, 0, 0).unwrap().1 > 300;
+        assert!(!stacked());
+        iterate_until(|| {
+            view.resize(400, 640);
+            view.allocated_width() < 440 && stacked()
+        });
+        let menu_icon = widgets(&view.titlebar().unwrap())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Image>().ok())
+            .any(|icon| {
+                icon.is_mapped() && icon.icon_name().as_deref() == Some("open-menu-symbolic")
+            });
+        assert!(menu_icon);
+        iterate_until(|| {
+            view.resize(880, 640);
+            view.allocated_width() >= 880 && !stacked()
+        });
 
         app.show(View::Settings);
-        let sections = all()
+        let tab = all()
             .into_iter()
-            .find_map(|widget| {
-                widget
-                    .downcast::<gtk::ComboBoxText>()
-                    .ok()
-                    .filter(|combo| combo.active_id().as_deref() == Some("appearance"))
-            })
+            .filter(|widget| widget.is_mapped())
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some(app.locale().t("dates")))
             .unwrap();
-        sections.set_active_id(Some("dates"));
+        tab.clicked();
+        assert!(tab.style_context().has_class("selected"));
         let language = all()
             .into_iter()
             .find_map(|widget| {

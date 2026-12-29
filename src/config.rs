@@ -74,6 +74,12 @@ pub struct Window {
 pub const CATEGORIES: [&str; 4] = ["national", "cultural", "religious", "international"];
 pub const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
 
+impl Appearance {
+    pub fn scenic(&self) -> bool {
+        self.style == "seasonal" && self.show_artwork && self.artwork_intensity > 0.
+    }
+}
+
 impl Default for Appearance {
     fn default() -> Self {
         Self {
