@@ -384,6 +384,7 @@ mod tests {
         </interface></node>
     "#;
 
+    #[track_caller]
     fn iterate_until(predicate: impl Fn() -> bool) {
         let deadline = Instant::now() + WallTime::from_secs(6);
         let context = glib::MainContext::default();
@@ -838,20 +839,61 @@ mod tests {
         app.change(|cfg| cfg.appearance = crate::config::Appearance::default());
         assert!(radio(app.locale().t("auto")).is_active());
         assert!(radio(app.locale().t("season_color")).is_active());
-        let preview = all()
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<gtk::DrawingArea>().ok())
-            .find(|area| {
-                WidgetExt::accessible(area)
-                    .and_then(|accessible| accessible.name())
-                    .is_some_and(|text| text == app.locale().t("widget_preview"))
-            })
-            .unwrap();
         let filled = |width: i32| {
+            let preview = all()
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::DrawingArea>().ok())
+                .find(|area| {
+                    WidgetExt::accessible(area)
+                        .and_then(|accessible| accessible.name())
+                        .is_some_and(|text| text == app.locale().t("widget_preview"))
+                })
+                .unwrap();
             preview.allocated_width() >= width
                 && (preview.allocated_height() * 320 - preview.allocated_width() * 236).abs() < 640
         };
         iterate_until(|| filled(LEAF_WIDTH));
+
+        // Settings open in a shorter window, and no section has to scroll in it.
+        app.change(|cfg| {
+            cfg.appearance.font_mode = "custom".into();
+            cfg.personal.notifications_enabled = true;
+        });
+        for language in ["fa", "en"] {
+            app.change(|cfg| cfg.language = language.into());
+            for section in ["appearance", "dates", "events", "desktop"] {
+                let stack = settings_stack();
+                stack.set_visible_child_name(section);
+                let adjustment = stack
+                    .ancestor(gtk::ScrolledWindow::static_type())
+                    .and_downcast::<gtk::ScrolledWindow>()
+                    .unwrap()
+                    .vadjustment();
+                iterate_until(|| {
+                    let page = stack.visible_child().unwrap();
+                    page.is_mapped()
+                        && page.allocated_height() > 100
+                        && !stack.is_transition_running()
+                });
+                assert!(
+                    adjustment.upper() <= adjustment.page_size(),
+                    "{language} {section}: {} > {}",
+                    adjustment.upper(),
+                    adjustment.page_size()
+                );
+            }
+        }
+        app.change(|cfg| {
+            cfg.language = "fa".into();
+            cfg.appearance.font_mode = "vazirmatn".into();
+            cfg.personal.notifications_enabled = false;
+        });
+        settings_stack().set_visible_child_name("appearance");
+        let short = view.allocated_height();
+        app.show(View::Calendar);
+        iterate_until(|| view.allocated_height() >= short + 150);
+        app.show(View::Settings);
+        iterate_until(|| view.allocated_height() == short);
         iterate_until(|| {
             view.resize(400, 640);
             view.allocated_width() < 440 && filled(150)
@@ -860,6 +902,14 @@ mod tests {
             view.resize(880, 640);
             view.allocated_width() >= 880 && filled(LEAF_WIDTH)
         });
+
+        // At every width the layout settles on one or two columns.
+        for width in (600..=880).step_by(6) {
+            iterate_until(|| {
+                view.resize(width, 640);
+                view.size().0 == width && filled(150)
+            });
+        }
 
         let tab = all()
             .into_iter()

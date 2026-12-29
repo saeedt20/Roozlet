@@ -257,11 +257,11 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} .tabs button.selected {{ border-bottom-color: {accent_text}; outline-color: {accent_text}; }}
 {selector} .tabs button.selected label {{ color: {accent_text}; }}
 
-{selector} .section {{ font-size: {title}px; font-weight: 600; margin-top: 14px; }}
-{selector} .row {{ min-height: 34px; }}
-{selector} .row.detailed {{ padding: 5px 0; }}
+{selector} .row {{ min-height: 32px; }}
+{selector} .row.detailed {{ padding: 2px 0; }}
+{selector} button.quiet label {{ color: {muted}; }}
 {selector} .choice {{ background: alpha({muted}, .11); border-radius: 10px; padding: 2px; }}
-{selector} .choice button {{ padding: 4px 12px; border-radius: 8px; }}
+{selector} .choice button {{ padding: 2px 12px; border-radius: 8px; }}
 {selector} .choice button label {{ color: {muted}; }}
 {selector} .choice button:checked {{ background-color: alpha({accent}, .30); }}
 {selector} .choice button:checked label {{ color: {fg}; }}
@@ -305,7 +305,7 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} entry {{ border-radius: 9px; min-height: 30px; }}
 {selector} entry:focus, {selector} spinbutton:focus {{ border-color: {accent_text}; }}
 {selector} button.bordered:hover, {selector} combobox button:hover {{ background-color: alpha({accent}, .14); }}
-{selector} scale {{ min-width: 120px; padding: 0; }}
+{selector} scale {{ min-width: 100px; padding: 0; }}
 {selector} scale trough {{ background: {line}; border: none; border-radius: 9px; min-height: 5px; }}
 {selector} scale highlight {{ background: {accent}; border: none; border-radius: 9px; }}
 {selector} scale slider {{ background: {accent}; border: none; box-shadow: none; }}
@@ -318,6 +318,8 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} .dialog-action-area button.suggested-action, {selector} .dialog-action-box button.suggested-action {{ background-color: {accent}; border-color: {accent}; color: {selected_fg}; }}
 {selector} button.suggested-action label {{ color: {selected_fg}; }}
 {selector} check {{ background-color: alpha({muted}, .10); background-image: none; border: 1px solid {muted}; border-radius: 5px; box-shadow: none; min-width: 16px; min-height: 16px; -gtk-icon-source: none; }}
+{selector} checkbutton check:dir(ltr) {{ margin: 0 7px 0 0; }}
+{selector} checkbutton check:dir(rtl) {{ margin: 0 0 0 7px; }}
 {selector} check:checked {{ background-color: {accent}; border-color: {accent}; color: {selected_fg}; -gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }}
 {selector} textview, {selector} textview text {{ background: {panel}; color: {fg}; }}
 {selector} separator {{ background: {line}; min-height: 1px; }}

@@ -57,7 +57,6 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) -> Page {
     };
     let stack = gtk::Stack::new();
     stack.set_vhomogeneous(false);
-    stack.set_hhomogeneous(false);
     stack.set_transition_type(theme::control_transition(&app.config.borrow()));
     stack.set_transition_duration(140);
     let section = app.shell.preferences_section.borrow().clone();
@@ -67,7 +66,7 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) -> Page {
         target.set_visible_child_name(key);
     });
     for key in SECTIONS {
-        let group = vertical(4);
+        let group = vertical(2);
         group.set_margin_end(10);
         match key {
             "appearance" => prefs.appearance(&group),
@@ -81,7 +80,7 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) -> Page {
     stack.set_visible_child_name(&section);
 
     let controls = scroll(&stack);
-    let main = vertical(10);
+    let main = vertical(8);
     main.pack_start(&sections, false, false, 0);
     main.pack_start(&controls, true, true, 0);
     let aside = vertical(16);
@@ -92,7 +91,8 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) -> Page {
     pane.pack_start(&page, true, true, 0);
 
     let (order, side) = (page.clone(), aside.clone());
-    let spread = Spread::new(page, main, aside, move |wide| {
+    // The scrollbar takes space in one layout only, so it is not part of the content.
+    let spread = Spread::new(page, stack, aside, move |wide| {
         // In a narrow window the card stays above the settings that change it.
         order.reorder_child(&side, i32::from(wide));
         side.set_orientation(if wide {
@@ -126,19 +126,28 @@ impl Preferences<'_> {
     fn appearance(&self, root: &gtk::Box) {
         let loc = self.loc;
         let themes = [("dark", loc.t("dark")), ("light", loc.t("light"))];
-        self.segments(root, "theme", &themes, |cfg| &mut cfg.appearance.theme);
+        let first = self.segments(root, "theme", &themes, |cfg| &mut cfg.appearance.theme);
+        let reset = button(
+            loc.t("reset"),
+            loc.t("reset_appearance"),
+            action(self.app, |app| {
+                app.shell.invalidate_preferences();
+                app.change(|cfg| cfg.appearance = Appearance::default());
+            }),
+        );
+        reset.set_valign(gtk::Align::Center);
+        style(&reset, "quiet");
+        first.pack_end(&reset, false, false, 0);
         self.landscapes(root);
-        self.toggle(root, "follow_month", None, |cfg| {
+        let follow = self.toggle(root, "follow_month", None, |cfg| {
             &mut cfg.appearance.calendar_follow_viewed_month
         });
-        self.only_if(&last(root), |app| {
+        self.only_if(&follow, |app| {
             let appearance = &app.config.borrow().appearance;
             appearance.style == "seasonal" && appearance.season == "auto"
         });
         // Zero hides the landscape.
-        self.slider(
-            root,
-            "artwork_intensity",
+        let strength = self.scale(
             (0., 1.),
             |cfg| {
                 let appearance = &cfg.appearance;
@@ -155,15 +164,13 @@ impl Preferences<'_> {
                 }
             },
         );
-        self.only_if(&last(root), |app| {
+        let strength = self.field(root, "artwork_intensity", &strength);
+        self.only_if(&strength, |app| {
             app.config.borrow().appearance.style == "seasonal"
         });
         self.colors(root);
-        self.toggle(root, "motion_effects", None, |cfg| {
-            &mut cfg.appearance.motion_effects
-        });
 
-        self.section(root, "text");
+        divide(root);
         let fonts = [
             ("vazirmatn", loc.t("vazirmatn")),
             ("system", loc.t("system_font")),
@@ -171,44 +178,18 @@ impl Preferences<'_> {
         ];
         self.segments(root, "font", &fonts, |cfg| &mut cfg.appearance.font_mode);
         self.font_name(root);
-        self.slider(
-            root,
-            "text_size",
+        let size = self.scale(
             (0.85, 1.4),
             |cfg| cfg.appearance.text_scale,
             |cfg, value| cfg.appearance.text_scale = value,
         );
+        self.field(root, "text_size", &size);
         self.note(root, "font_help", |app| {
             app.config.borrow().appearance.text_scale > 1.
         });
         if !self.app.fonts_loaded {
             self.problem(root, loc.t("font_load_error"));
         }
-
-        self.section(root, "card");
-        self.slider(
-            root,
-            "scale",
-            (0.8, 1.6),
-            |cfg| cfg.appearance.widget_scale,
-            |cfg, value| cfg.appearance.widget_scale = value,
-        );
-        self.slider(
-            root,
-            "opacity",
-            (0.5, 1.),
-            |cfg| cfg.appearance.background_opacity,
-            |cfg, value| cfg.appearance.background_opacity = value,
-        );
-        let reset = plain(
-            loc.t("reset_appearance"),
-            action(self.app, |app| {
-                app.shell.invalidate_preferences();
-                app.change(|cfg| cfg.appearance = Appearance::default());
-            }),
-        );
-        reset.set_margin_top(10);
-        root.pack_start(&reset, false, false, 0);
     }
 
     fn dates(&self, root: &gtk::Box) {
@@ -239,20 +220,25 @@ impl Preferences<'_> {
         self.segments(root, "timezone", &zones, |cfg| &mut cfg.timezone);
         self.note(root, "zone_help", |_| true);
 
-        self.section(root, "on_card");
-        self.toggle(root, "hijri_date", None, |cfg| {
-            &mut cfg.calendar.show_hijri_column
-        });
-        self.toggle(root, "gregorian_date", None, |cfg| {
-            &mut cfg.calendar.show_gregorian_column
-        });
-        self.toggle(root, "countdown", None, |cfg| {
-            &mut cfg.calendar.show_next_public_holiday
-        });
-        self.section(root, "in_month");
-        self.toggle(root, "gregorian_cells", None, |cfg| {
-            &mut cfg.calendar.show_gregorian_cell_numbers
-        });
+        divide(root);
+        self.checks(
+            root,
+            "on_card",
+            &[
+                ("hijri", |cfg| &mut cfg.calendar.show_hijri_column),
+                ("gregorian", |cfg| &mut cfg.calendar.show_gregorian_column),
+                ("next_holiday", |cfg| {
+                    &mut cfg.calendar.show_next_public_holiday
+                }),
+            ],
+        );
+        self.checks(
+            root,
+            "in_month",
+            &[("gregorian_cells", |cfg| {
+                &mut cfg.calendar.show_gregorian_cell_numbers
+            })],
+        );
     }
 
     fn events(&self, root: &gtk::Box) {
@@ -262,7 +248,7 @@ impl Preferences<'_> {
             self.switch(
                 root,
                 category,
-                next.as_deref(),
+                next,
                 move |cfg| cfg.events.visible_categories.iter().any(|c| c == category),
                 move |cfg, shown| {
                     let categories = &mut cfg.events.visible_categories;
@@ -274,9 +260,10 @@ impl Preferences<'_> {
             );
         }
         let next = self.next(|event| event.is_public_holiday);
-        self.toggle(root, "show_holidays", next.as_deref(), |cfg| {
+        self.toggle(root, "show_holidays", next, |cfg| {
             &mut cfg.events.show_public_holidays
         });
+        divide(root);
         for report in &self.app.repo.reports {
             let message = if report.trusted {
                 loc.t("coverage").into()
@@ -286,7 +273,6 @@ impl Preferences<'_> {
             let label = wrapped(&message, "muted", loc);
             let version = format!("{} {}", loc.t("version"), report.data_version);
             label.set_tooltip_text(Some(&loc.number(version)));
-            label.set_margin_top(10);
             root.pack_start(&label, false, false, 0);
         }
         for error in &self.app.repo.errors {
@@ -296,6 +282,33 @@ impl Preferences<'_> {
 
     fn desktop(&self, root: &gtk::Box) {
         let loc = self.loc;
+        let place = horizontal(16);
+        let screen = self.drawing(card::draw_screen, |app| app.card.screen_ratio(app));
+        screen.set_width_request(160);
+        accessible(&screen, loc.t("card_place"));
+        card::connect_screen(self.app, &screen);
+        let held = screen.clone();
+        self.on_change(move |app| card::update_screen_cursor(app, &held));
+        place.pack_start(&screen, false, false, 0);
+        let position = vertical(2);
+        position.set_valign(gtk::Align::Center);
+        self.note(&position, "card_place", |app| {
+            !app.config.borrow().window.locked
+        });
+        self.toggle(&position, "lock", None, |cfg| &mut cfg.window.locked);
+        let reset = plain(
+            loc.t("reset_position"),
+            action(self.app, |app| app.reset_position()),
+        );
+        position.pack_start(&reset, false, false, 0);
+        place.pack_start(&position, true, true, 0);
+        root.pack_start(&place, false, false, 0);
+        self.toggle(root, "above", None, |cfg| &mut cfg.window.always_on_top);
+        self.toggle(root, "all_workspaces", None, |cfg| {
+            &mut cfg.window.all_workspaces
+        });
+
+        divide(root);
         let path = config::autostart_path();
         let startup = gtk::Switch::new();
         startup.set_active(config::autostart_enabled(&path));
@@ -312,18 +325,15 @@ impl Preferences<'_> {
             glib::Propagation::Proceed
         });
         let missing = !Path::new(INSTALLED).is_file();
-        let help = missing.then(|| loc.t("startup_help"));
+        let help = missing.then(|| wrapped(loc.t("startup_help"), "muted", loc));
         self.row(root, "startup", &startup, help);
-        self.toggle(root, "above", None, |cfg| &mut cfg.window.always_on_top);
-        self.toggle(root, "all_workspaces", None, |cfg| {
-            &mut cfg.window.all_workspaces
+        self.toggle(root, "motion_effects", None, |cfg| {
+            &mut cfg.appearance.motion_effects
         });
-
-        self.section(root, "reminders");
         self.toggle(
             root,
             "desktop_notifications",
-            Some(loc.t("reminder_runtime")),
+            Some(wrapped(loc.t("reminder_runtime"), "muted", loc)),
             |cfg| &mut cfg.personal.notifications_enabled,
         );
         let status = &self.app.shell.notification_status;
@@ -344,7 +354,6 @@ impl Preferences<'_> {
             loc.t("test_notification"),
             action(self.app, |app| app.notifier.test(app)),
         );
-        test.set_margin_top(6);
         root.pack_start(&test, false, false, 0);
         self.only_if(&test, |app| {
             app.config.borrow().personal.notifications_enabled
@@ -354,38 +363,37 @@ impl Preferences<'_> {
         }
     }
 
-    /// The card as it looks now, and its place on the screen.
+    /// The card as it looks now, and the settings that only change the card.
     fn card(&self, aside: &gtk::Box) {
-        let loc = self.loc;
         let preview = self.drawing(card::draw_preview, card::ratio);
-        accessible(&preview, loc.t("widget_preview"));
+        accessible(&preview, self.loc.t("widget_preview"));
         // Both parts fill their half when a narrow window puts them side by side.
         aside.pack_start(&preview, false, true, 0);
-
-        let place = vertical(6);
-        let screen = self.drawing(card::draw_screen, |app| app.card.screen_ratio(app));
-        accessible(&screen, loc.t("card_place"));
-        card::connect_screen(self.app, &screen);
-        let held = screen.clone();
-        self.on_change(move |app| card::update_screen_cursor(app, &held));
-        place.pack_start(&screen, false, false, 0);
-        self.note(&place, "card_place", |app| {
-            !app.config.borrow().window.locked
-        });
-        self.toggle(&place, "lock", None, |cfg| &mut cfg.window.locked);
-        let reset = plain(
-            loc.t("reset_position"),
-            action(self.app, |app| app.reset_position()),
+        let sliders = vertical(4);
+        let size = self.scale(
+            (0.8, 1.6),
+            |cfg| cfg.appearance.widget_scale,
+            |cfg, value| cfg.appearance.widget_scale = value,
         );
-        place.pack_start(&reset, false, false, 0);
-        aside.pack_start(&place, false, true, 0);
+        let opacity = self.scale(
+            (0.5, 1.),
+            |cfg| cfg.appearance.background_opacity,
+            |cfg, value| cfg.appearance.background_opacity = value,
+        );
+        for (key, control) in [("scale", size), ("opacity", opacity)] {
+            let label = wrapped(self.loc.t(key), "", self.loc);
+            sliders.pack_start(&label, false, false, 0);
+            accessible(&control, self.loc.t(key));
+            sliders.pack_start(&control, false, false, 0);
+        }
+        aside.pack_start(&sliders, false, true, 0);
     }
 
     /// The four seasons as pictures. The first follows the date and the last has no picture.
     fn landscapes(&self, root: &gtk::Box) {
         let grid = gtk::Grid::new();
         grid.set_column_homogeneous(true);
-        grid.set_margin_top(8);
+        grid.set_margin_top(4);
         style(&grid, "tiles");
         let [spring, summer, autumn, winter] = SEASONS;
         let values = ["auto", spring, summer, autumn, winter, "classic"];
@@ -411,7 +419,7 @@ impl Preferences<'_> {
         for (index, (radio, value)) in (0..).zip(radios.iter().zip(values)) {
             let picture = gtk::Overlay::new();
             let art = gtk::DrawingArea::new();
-            art.set_size_request(72, 72);
+            art.set_size_request(72, 44);
             let weak = Rc::downgrade(self.app);
             art.connect_draw(move |art, cr| {
                 if let Some(app) = weak.upgrade() {
@@ -425,7 +433,7 @@ impl Preferences<'_> {
             name.set_ellipsize(pango::EllipsizeMode::End);
             name.set_valign(gtk::Align::End);
             name.set_margin_start(9);
-            name.set_margin_bottom(5);
+            name.set_margin_bottom(3);
             if value != "classic" {
                 style(&name, "over-scene");
             }
@@ -502,23 +510,21 @@ impl Preferences<'_> {
         font.set_use_font(true);
         font.set_level(gtk::FontChooserLevel::FAMILY);
         font.set_halign(gtk::Align::Start);
-        for child in font.children() {
-            style(&child, "bordered");
-        }
+        style(&font, "bordered");
         let weak = Rc::downgrade(self.app);
         font.connect_font_set(move |font| {
             if let (Some(app), Some(family)) = (weak.upgrade(), font.font_family()) {
                 app.change(|cfg| cfg.appearance.custom_font_family = family.name().to_string());
             }
         });
-        self.field(root, "font_name", &font);
-        self.only_if(&last(root), |app| {
+        let row = self.field(root, "font_name", &font);
+        self.only_if(&row, |app| {
             app.config.borrow().appearance.font_mode == "custom"
         });
     }
 
     /// The first matching occasion from today, so each filter shows what it hides.
-    fn next(&self, matches: impl Fn(&Event) -> bool) -> Option<String> {
+    fn next(&self, matches: impl Fn(&Event) -> bool) -> Option<gtk::Label> {
         let loc = self.loc;
         let days = self.app.repo.event_index.range(self.app.today.get()..);
         let (day, event) = days
@@ -526,11 +532,15 @@ impl Preferences<'_> {
             .find(|(_, event)| matches(event))?;
         let solar = jalali(day)?;
         let month = &loc.months(CalendarKind::Shamsi)[solar.month as usize - 1];
-        Some(format!(
-            "{} {month}: {}",
-            loc.number(solar.day),
-            loc.event_title(event)
-        ))
+        let title = loc.event_title(event);
+        let label = text(
+            &format!("{} {month}: {title}", loc.number(solar.day)),
+            "muted",
+            loc,
+        );
+        label.set_ellipsize(pango::EllipsizeMode::End);
+        label.set_tooltip_text(Some(&title));
+        Some(label)
     }
 
     fn on_change(&self, update: impl Fn(&App) + 'static) {
@@ -580,11 +590,6 @@ impl Preferences<'_> {
         area
     }
 
-    fn section(&self, root: &gtk::Box, key: &str) {
-        let title = wrapped(self.loc.t(key), "section", self.loc);
-        root.pack_start(&title, false, false, 0);
-    }
-
     fn note(&self, root: &gtk::Box, key: &str, applies: fn(&App) -> bool) {
         let note = wrapped(self.loc.t(key), "muted", self.loc);
         root.pack_start(&note, false, false, 0);
@@ -597,7 +602,7 @@ impl Preferences<'_> {
     }
 
     /// A label, and a control that starts where the controls above and below it start.
-    fn field(&self, root: &gtk::Box, key: &str, control: &impl IsA<gtk::Widget>) {
+    fn field(&self, root: &gtk::Box, key: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
         let row = horizontal(16);
         style(&row, "row");
         let label = wrapped(self.loc.t(key), "", self.loc);
@@ -607,17 +612,23 @@ impl Preferences<'_> {
         accessible(control, self.loc.t(key));
         row.pack_start(control, true, true, 0);
         root.pack_start(&row, false, false, 0);
+        row
     }
 
     /// A sentence with a switch at the end of its line.
-    fn row(&self, root: &gtk::Box, key: &str, control: &gtk::Switch, detail: Option<&str>) {
+    fn row(
+        &self,
+        root: &gtk::Box,
+        key: &str,
+        control: &gtk::Switch,
+        detail: Option<gtk::Label>,
+    ) -> gtk::Box {
         let row = horizontal(16);
         style(&row, "row");
         let labels = vertical(0);
         labels.set_valign(gtk::Align::Center);
         labels.pack_start(&wrapped(self.loc.t(key), "", self.loc), false, false, 0);
         if let Some(detail) = detail {
-            let detail = wrapped(detail, "muted", self.loc);
             labels.pack_start(&detail, false, false, 0);
             style(&row, "detailed");
         }
@@ -626,16 +637,17 @@ impl Preferences<'_> {
         accessible(control, self.loc.t(key));
         row.pack_end(control, false, false, 0);
         root.pack_start(&row, false, false, 0);
+        row
     }
 
     fn switch(
         &self,
         root: &gtk::Box,
         key: &str,
-        detail: Option<&str>,
+        detail: Option<gtk::Label>,
         get: impl Fn(&Config) -> bool + Copy + 'static,
         set: impl Fn(&mut Config, bool) + 'static,
-    ) {
+    ) -> gtk::Box {
         let control = gtk::Switch::new();
         control.set_active(get(&self.app.config.borrow()));
         let weak = Rc::downgrade(self.app);
@@ -649,17 +661,50 @@ impl Preferences<'_> {
         });
         let shown = control.clone();
         self.on_change(move |app| shown.set_active(get(&app.config.borrow())));
-        self.row(root, key, &control, detail);
+        self.row(root, key, &control, detail)
     }
 
-    fn toggle(&self, root: &gtk::Box, key: &str, detail: Option<&str>, field: Field<bool>) {
+    fn toggle(
+        &self,
+        root: &gtk::Box,
+        key: &str,
+        detail: Option<gtk::Label>,
+        field: Field<bool>,
+    ) -> gtk::Box {
         self.switch(
             root,
             key,
             detail,
             move |cfg| *field(&mut cfg.clone()),
             move |cfg, active| *field(cfg) = active,
-        );
+        )
+    }
+
+    /// Related on/off choices on one line.
+    fn checks(&self, root: &gtk::Box, key: &str, options: &[(&str, Field<bool>)]) {
+        let row = horizontal(14);
+        for &(name, field) in options {
+            let check = gtk::CheckButton::new();
+            let label = text(self.loc.t(name), "", self.loc);
+            label.set_ellipsize(pango::EllipsizeMode::End);
+            check.add(&label);
+            accessible(&check, self.loc.t(name));
+            let get = move |cfg: &Config| *field(&mut cfg.clone());
+            check.set_active(get(&self.app.config.borrow()));
+            let weak = Rc::downgrade(self.app);
+            check.connect_toggled(move |check| {
+                if let Some(app) = weak.upgrade() {
+                    let active = check.is_active();
+                    if get(&app.config.borrow()) != active {
+                        app.change(|cfg| *field(cfg) = active);
+                    }
+                }
+            });
+            let shown = check.clone();
+            self.on_change(move |app| shown.set_active(get(&app.config.borrow())));
+            row.pack_start(&check, false, false, 0);
+        }
+        self.field(root, key, &row);
     }
 
     /// Buttons of which exactly one is on.
@@ -708,7 +753,7 @@ impl Preferences<'_> {
         options: &[(&'static str, &str)],
         get: impl Fn(&Config) -> String + Copy + 'static,
         set: impl Fn(&mut Config, &str) + Copy + 'static,
-    ) {
+    ) -> gtk::Box {
         let row = horizontal(0);
         row.set_halign(gtk::Align::Start);
         style(&row, "choice");
@@ -719,7 +764,7 @@ impl Preferences<'_> {
             radio.add(&label);
             row.pack_start(radio, false, false, 0);
         }
-        self.field(root, key, &row);
+        self.field(root, key, &row)
     }
 
     fn segments(
@@ -728,24 +773,23 @@ impl Preferences<'_> {
         key: &str,
         options: &[(&'static str, &str)],
         field: Field<String>,
-    ) {
+    ) -> gtk::Box {
         self.choose(
             root,
             key,
             options,
             move |cfg| field(&mut cfg.clone()).clone(),
             move |cfg, value| *field(cfg) = value.into(),
-        );
+        )
     }
 
-    fn slider(
+    /// A slider in percent.
+    fn scale(
         &self,
-        root: &gtk::Box,
-        key: &str,
         (min, max): (f64, f64),
         get: fn(&Config) -> f64,
         set: fn(&mut Config, f64),
-    ) {
+    ) -> gtk::Scale {
         let control =
             gtk::Scale::with_range(gtk::Orientation::Horizontal, min * 100., max * 100., 5.);
         control.set_digits(0);
@@ -772,12 +816,15 @@ impl Preferences<'_> {
                 }
             });
         });
-        self.field(root, key, &control);
+        control
     }
 }
 
-fn last(root: &gtk::Box) -> gtk::Widget {
-    root.children().pop().expect("a row was just added")
+fn divide(root: &gtk::Box) {
+    let line = gtk::Separator::new(gtk::Orientation::Horizontal);
+    line.set_margin_top(5);
+    line.set_margin_bottom(5);
+    root.pack_start(&line, false, false, 0);
 }
 
 fn plain(label: &str, clicked: impl Fn() + 'static) -> gtk::Button {
@@ -799,7 +846,9 @@ fn landscape(app: &App, cr: &cairo::Context, value: &str, (w, h): (i32, i32)) {
         let _ = cr.paint();
         let day = jalali(app.today.get()).map_or(1, |date| date.day);
         theme::source(cr, &palette.accent_text, 1.);
-        cr.move_to(0., 2.);
+        // The name starts at the other end.
+        let side = if app.locale().rtl { -1. } else { 1. };
+        cr.move_to(side * w * 0.28, h / 2. - 20.);
         theme::cairo_text(
             cr,
             &app.locale().number(day),
@@ -831,7 +880,7 @@ fn landscape(app: &App, cr: &cairo::Context, value: &str, (w, h): (i32, i32)) {
     // Only the name needs a dark backing.
     let shade = cairo::LinearGradient::new(0., 0., 0., h);
     let (r, g, b) = theme::rgb("#101A28");
-    for (stop, alpha) in [(0.35, 0.), (0.68, 0.62), (1., 0.86)] {
+    for (stop, alpha) in [(0.1, 0.), (0.55, 0.62), (1., 0.86)] {
         shade.add_color_stop_rgba(stop, r, g, b, alpha);
     }
     let _ = cr.set_source(&shade);

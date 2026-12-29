@@ -169,8 +169,8 @@
       "اعلان‌های میزکار خاموش‌اند. از اینجا یا تنظیمات «میزکار» فعال کنید؛ هر یادداشت هم انتخاب اعلان خودش را دارد."
     ],
     "reminder_runtime": [
-      "Reminders arrive while Roozlet is running. When it starts again, it checks the last 24 hours.",
-      "یادآورها وقتی روزلت باز است می‌رسند. با اجرای دوباره، ۲۴ ساعت گذشته بررسی می‌شود."
+      "Works while Roozlet is open and catches up on the last day.",
+      "وقتی روزلت باز است کار می‌کند و ۲۴ ساعت گذشته را هم جبران می‌کند."
     ],
     "test_notification": [
       "Test notification",
@@ -449,12 +449,8 @@
       "قلم نصب‌شدهٔ دلخواه"
     ],
     "gregorian_cells": [
-      "Gregorian day numbers",
-      "روزهای میلادی در جدول"
-    ],
-    "countdown": [
-      "Next public holiday",
-      "تعطیل رسمی بعدی"
+      "Gregorian days",
+      "روزهای میلادی"
     ],
     "national": [
       "National",
@@ -732,14 +728,6 @@
       "Invalid preferences were backed up. Default settings are in use.",
       "از تنظیمات نامعتبر نسخهٔ پشتیبان تهیه شد. تنظیمات پیش‌فرض فعال است."
     ],
-    "text": [
-      "Text",
-      "متن"
-    ],
-    "card": [
-      "Card",
-      "کارت"
-    ],
     "vazirmatn": [
       "Vazirmatn",
       "وزیرمتن"
@@ -800,21 +788,17 @@
       "In the month",
       "در جدول ماه"
     ],
-    "hijri_date": [
-      "Hijri date",
-      "تاریخ قمری"
-    ],
-    "gregorian_date": [
-      "Gregorian date",
-      "تاریخ میلادی"
-    ],
-    "reminders": [
-      "Reminders",
-      "یادآورها"
-    ],
     "card_place": [
       "Drag the card to place it on your screen.",
       "برای جابه‌جایی کارت، آن را روی صفحه بکشید."
+    ],
+    "reset": [
+      "Reset",
+      "بازنشانی"
+    ],
+    "next_holiday": [
+      "Next holiday",
+      "تعطیل بعدی"
     ]
   },
   "jmonths": {

@@ -50,26 +50,29 @@ impl View {
 }
 
 pub const LEAF_WIDTH: i32 = 256;
+const SETTINGS_HEIGHT: i32 = 448;
 
 /// The month grid with the selected day's leaf beside it, or below it in a narrow window.
 pub struct Spread {
     page: gtk::Box,
-    main: gtk::Box,
+    content: gtk::Widget,
     leaf: gtk::Box,
     arranged: Box<dyn Fn(bool)>,
 }
 
 impl Spread {
-    /// `arranged` runs after each change, with whether the columns are side by side.
+    /// The columns fit beside each other when `content` has its minimum width, so that
+    /// width must be the same in both layouts. `arranged` runs after each change, with
+    /// whether the columns are side by side.
     pub fn new(
         page: gtk::Box,
-        main: gtk::Box,
+        content: impl IsA<gtk::Widget>,
         leaf: gtk::Box,
         arranged: impl Fn(bool) + 'static,
     ) -> Self {
         Self {
             page,
-            main,
+            content: content.upcast(),
             leaf,
             arranged: Box::new(arranged),
         }
@@ -96,6 +99,8 @@ pub struct Shell {
     stack: gtk::Stack,
     panes: HashMap<&'static str, gtk::Box>,
     active: Cell<View>,
+    /// The window height to return to after Settings.
+    tall: Cell<Option<i32>>,
     chrome: Cell<Option<(bool, View)>>,
     cells: RefCell<HashMap<NaiveDate, gtk::Button>>,
     year_picker: RefCell<Option<gtk::Popover>>,
@@ -208,6 +213,7 @@ impl Shell {
             stack,
             panes,
             active: Cell::new(View::Calendar),
+            tall: Cell::new(None),
             chrome: Cell::new(None),
             cells: RefCell::new(HashMap::new()),
             year_picker: RefCell::new(None),
@@ -260,26 +266,33 @@ impl Shell {
         self.search_entry.connect_activate(move |_| first());
     }
 
-    fn adapt(&self, app: &Rc<App>, width: i32) {
+    /// A narrow window moves the navigation to a menu.
+    fn navigate(&self, width: i32) -> bool {
         let wide = width >= 660;
         self.navigation.set_visible(wide);
         self.menu.set_visible(!wide);
+        wide
+    }
+
+    /// The width of the leaf, or nothing when both columns do not fit in the window.
+    fn leaf_width(&self, app: &App, spread: &Spread, width: i32) -> Option<i32> {
+        let wide = self.navigate(width);
         let navigation = self.navigation.preferred_width().1;
         let pane = width - if wide { navigation } else { 0 };
         let scale = app.config.borrow().appearance.text_scale.max(1.);
         let scaled = |value: i32| (f64::from(value) * scale).round() as i32;
-        let Some(main) = self
-            .spread
-            .borrow()
-            .as_ref()
-            .map(|spread| spread.main.preferred_width().0)
-        else {
+        // Stack the leaf before the two columns stop the window from getting narrower.
+        let needed = spread.content.preferred_width().0 + scaled(LEAF_WIDTH) + 80;
+        (pane >= needed).then(|| (pane * 3 / 10).clamp(scaled(LEAF_WIDTH), scaled(360)))
+    }
+
+    fn adapt(&self, app: &Rc<App>, width: i32) {
+        let spread = self.spread.borrow().clone();
+        let Some(spread) = spread else {
+            self.navigate(width);
             return;
         };
-        // Stack the leaf before the two columns stop the window from getting narrower.
-        let needed = main + scaled(LEAF_WIDTH) + 80;
-        let leaf_width =
-            (pane >= needed).then(|| (pane * 3 / 10).clamp(scaled(LEAF_WIDTH), scaled(360)));
+        let leaf_width = self.leaf_width(app, &spread, width);
         if self.leaf_width.replace(leaf_width) != leaf_width {
             // Changing the layout while GTK allocates it would skip the new size.
             let app = Rc::downgrade(app);
@@ -308,13 +321,36 @@ impl Shell {
         }
         self.stack.set_visible_child_name(view.id());
         self.refresh(app);
+        self.layout.show_all();
+        if previous == View::Settings && view != previous {
+            self.grow();
+        } else if view == View::Settings && view != previous {
+            self.shrink(app);
+        }
         self.window.show_all();
-        let wide = self.layout.allocated_width() >= 660;
-        self.navigation.set_visible(wide);
-        self.menu.set_visible(!wide);
+        self.navigate(self.window.size().0);
         self.window.present();
         if view == View::Search {
             self.search_entry.grab_focus();
+        }
+    }
+
+    /// Settings need less height than the calendar when both columns fit.
+    fn shrink(&self, app: &App) {
+        let (width, height) = self.window.size();
+        let scale = app.config.borrow().appearance.text_scale.max(1.);
+        let short = (f64::from(SETTINGS_HEIGHT) * scale).round() as i32;
+        let spread = self.spread.borrow().clone();
+        let columns = spread.and_then(|spread| self.leaf_width(app, &spread, width));
+        if columns.is_some() && height > short && !self.window.is_maximized() {
+            self.tall.set(Some(height));
+            self.window.resize(width, short);
+        }
+    }
+
+    fn grow(&self) {
+        if let Some(height) = self.tall.take() {
+            self.window.resize(self.window.size().0, height);
         }
     }
 

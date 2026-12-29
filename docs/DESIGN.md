@@ -26,8 +26,11 @@ layout, artwork and settings descriptions in this file and in UI_0.3.md.
 - The desktop card keeps its 320 × 236 size and physical date order. Its dates have no
   boxes, and one seasonal mark sits beside the name.
 - Settings use the same two columns. The live card replaces the day leaf and stays in
-  view. Below it, a picture of the screen shows the card at its real place and size, and
-  people can drag it there. A narrow window puts both above the settings.
+  view, with its size and opacity below it. A narrow window puts both above the settings.
+- Settings open in a shorter window, and the calendar gets its height back afterwards. At
+  the normal text size no section scrolls; the GUI test checks this in both languages.
+- In Desktop, a picture of the screen shows the card at its real place and size, and
+  people can drag it there.
 - A setting shows its result instead of describing it: landscapes for seasons, swatches
   for colors, `۱۲۳` and `123` for digits, today's date for date styles and the next
   occasion for each filter. Options without effect are hidden.
