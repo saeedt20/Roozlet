@@ -20,7 +20,7 @@ use std::{
     rc::Rc,
 };
 
-const COMMANDS: [&str; 9] = [
+pub const COMMANDS: [&str; 9] = [
     "--widget",
     "--calendar",
     "--search",
@@ -33,6 +33,8 @@ const COMMANDS: [&str; 9] = [
 ];
 
 pub fn run(mut args: Vec<String>) -> u8 {
+    #[cfg(windows)]
+    crate::windows::attach_console();
     if args.is_empty() {
         args.push("rooz".into());
     }
@@ -43,7 +45,8 @@ pub fn run(mut args: Vec<String>) -> u8 {
     match args.get(1).map(String::as_str) {
         Some("-h" | "--help") => {
             println!(
-                "Roozlet — Persian calendar for Xfce\n\nUsage: rooz [{}]",
+                "Roozlet — Persian calendar for {}\n\nUsage: rooz [{}]",
+                if cfg!(windows) { "Windows" } else { "Xfce" },
                 COMMANDS.join(" | ")
             );
             return 0;
@@ -72,6 +75,14 @@ pub fn run(mut args: Vec<String>) -> u8 {
         }
         _ => {}
     }
+    #[cfg(windows)]
+    if crate::windows::forward(args.get(1).map_or("", String::as_str)) {
+        return 0;
+    }
+    #[cfg(windows)]
+    if !crate::windows::use_fontconfig() {
+        eprintln!("Roozlet: the font settings could not be loaded.");
+    }
     if gtk::init().is_err() {
         eprintln!(
             "Roozlet needs a graphical display. Use --check-data or --version without a desktop."
@@ -81,13 +92,16 @@ pub fn run(mut args: Vec<String>) -> u8 {
     theme::register_gtk_names();
     let application = gtk::Application::new(
         Some("org.roozcalendar.Rooz"),
-        gio::ApplicationFlags::HANDLES_COMMAND_LINE,
+        if cfg!(windows) {
+            // `windows::forward` has already found out that this is the only copy.
+            gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::NON_UNIQUE
+        } else {
+            gio::ApplicationFlags::HANDLES_COMMAND_LINE
+        },
     );
     let current: Rc<RefCell<Option<Rc<App>>>> = Rc::new(RefCell::new(None));
     let state = current.clone();
-    application.connect_command_line(move |application, cmd| {
-        let args = cmd.arguments();
-        let command = args.get(1).and_then(|arg| arg.to_str()).unwrap_or_default();
+    let respond = move |application: &gtk::Application, command: &str| {
         if command == "--quit" {
             application.quit();
             return 0;
@@ -117,6 +131,21 @@ pub fn run(mut args: Vec<String>) -> u8 {
             _ => {}
         }
         0
+    };
+    let respond = Rc::new(respond);
+    #[cfg(windows)]
+    {
+        let (respond, application) = (respond.clone(), application.downgrade());
+        crate::windows::listen(move |command| {
+            if let Some(application) = application.upgrade() {
+                respond(&application, command);
+            }
+        });
+    }
+    application.connect_command_line(move |application, cmd| {
+        let args = cmd.arguments();
+        let command = args.get(1).and_then(|arg| arg.to_str()).unwrap_or_default();
+        respond(application, command)
     });
     application.connect_shutdown(move |_| {
         if let Some(app) = current.borrow_mut().take() {

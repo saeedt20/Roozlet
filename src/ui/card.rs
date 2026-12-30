@@ -1,4 +1,4 @@
-use super::{accessible, action, style, theme};
+use super::{accessible, action, density, style, theme};
 use crate::{
     app::App,
     calendar::{clamp_day, jalali},
@@ -165,6 +165,19 @@ impl Card {
             }
             glib::Propagation::Proceed
         });
+        #[cfg(windows)]
+        {
+            self.window.connect_realize(crate::windows::leave_taskbar);
+            // Windows shows a new window in front, so put the card back once it is visible.
+            let handle = Rc::downgrade(app);
+            self.window.connect_map_event(move |window, _| {
+                if let Some(app) = handle.upgrade() {
+                    let above = app.config.borrow().window.always_on_top;
+                    crate::windows::keep_on_desktop(window, !above);
+                }
+                glib::Propagation::Proceed
+            });
+        }
         let quit = action(app, |a| a.application.quit());
         self.window.connect_delete_event(move |_, _| {
             quit();
@@ -289,13 +302,12 @@ impl Card {
 
     fn scale(&self, cfg: &Config) -> f64 {
         let text = cfg.appearance.text_scale.max(1.);
-        self.workarea(cfg)
-            .map_or(cfg.appearance.widget_scale, |area| {
-                cfg.appearance
-                    .widget_scale
-                    .min(((f64::from(area.width()) - 48.) / 320.).max(0.4))
-                    .min(((f64::from(area.height()) - 48.) / (236. * text)).max(0.4))
-            })
+        let scale = cfg.appearance.widget_scale * density();
+        self.workarea(cfg).map_or(scale, |area| {
+            scale
+                .min(((f64::from(area.width()) - 48.) / 320.).max(0.4))
+                .min(((f64::from(area.height()) - 48.) / (236. * text)).max(0.4))
+        })
     }
 
     fn size(&self, cfg: &Config) -> [i32; 2] {
@@ -371,7 +383,7 @@ impl Card {
         let above = cfg.window.always_on_top;
         self.window.set_keep_below(false);
         self.window.set_keep_above(false);
-        self.window.set_type_hint(if above {
+        self.window.set_type_hint(if above || cfg!(windows) {
             gdk::WindowTypeHint::Normal
         } else {
             gdk::WindowTypeHint::Desktop
@@ -381,6 +393,8 @@ impl Card {
         } else {
             self.window.set_keep_below(true);
         }
+        #[cfg(windows)]
+        crate::windows::keep_on_desktop(&self.window, !above);
         if cfg.window.all_workspaces {
             self.window.stick();
         } else {
@@ -444,6 +458,8 @@ impl Card {
         menu.show_all();
         self.context_menu.replace(Some(menu.clone()));
         menu.popup_at_pointer(Some(event));
+        #[cfg(windows)]
+        crate::windows::activate_menu(&menu);
     }
 }
 

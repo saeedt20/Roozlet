@@ -1,6 +1,6 @@
 use super::{
-    accessible, action, button, card::menu_item, clear, entries, heading, horizontal, preferences,
-    scroll, style, tabs, text, theme, vertical, wrapped,
+    accessible, action, button, card::menu_item, clear, density, entries, heading, horizontal,
+    preferences, px, scroll, style, tabs, text, theme, vertical, wrapped,
 };
 use crate::{
     app::App,
@@ -132,10 +132,12 @@ impl Shell {
         if let Some(monitor) = WidgetExt::display(&window).primary_monitor() {
             let area = monitor.workarea();
             window.set_default_size(
-                (area.width() - 48).clamp(360, 880),
-                (area.height() - 100).clamp(300, 640),
+                (area.width() - 48).clamp(360, px(880)),
+                (area.height() - 100).clamp(300, px(640)),
             );
         }
+        #[cfg(windows)]
+        window.set_position(gtk::WindowPosition::Center);
         window.set_icon_name(Some("rooz"));
         style(&window, "rooz");
         style(&window, "calendar-theme");
@@ -155,7 +157,7 @@ impl Shell {
 
         let layout = horizontal(0);
         let sidebar = vertical(4);
-        sidebar.set_size_request(158, -1);
+        sidebar.set_size_request(px(158), -1);
         style(&sidebar, "sidebar");
         let navigation = scroll(&sidebar);
         navigation.set_no_show_all(true);
@@ -170,7 +172,7 @@ impl Shell {
         let mut panes = HashMap::new();
         for view in View::ALL {
             let box_ = vertical(12);
-            box_.set_border_width(14);
+            box_.set_border_width(px(14) as u32);
             let page = scroll(&box_);
             // GTK can only select a visible stack child, even before the shell maps.
             page.show();
@@ -291,10 +293,10 @@ impl Shell {
         let wide = self.navigate(width);
         let navigation = self.navigation.preferred_width().1;
         let pane = width - if wide { navigation } else { 0 };
-        let scale = app.config.borrow().appearance.text_scale.max(1.);
+        let scale = app.config.borrow().appearance.text_scale.max(1.) * density();
         let scaled = |value: i32| (f64::from(value) * scale).round() as i32;
         // Stack the leaf before the two columns stop the window from getting narrower.
-        let needed = spread.content.preferred_width().0 + scaled(LEAF_WIDTH) + 80;
+        let needed = spread.content.preferred_width().0 + scaled(LEAF_WIDTH) + px(80);
         (pane >= needed).then(|| (pane * 3 / 10).clamp(scaled(LEAF_WIDTH), scaled(360)))
     }
 
@@ -350,7 +352,7 @@ impl Shell {
     /// Settings need less height than the calendar when both columns fit.
     fn shrink(&self, app: &App) {
         let (width, height) = self.window.size();
-        let scale = app.config.borrow().appearance.text_scale.max(1.);
+        let scale = app.config.borrow().appearance.text_scale.max(1.) * density();
         let short = (f64::from(SETTINGS_HEIGHT) * scale).round() as i32;
         let spread = self.spread.borrow().clone();
         let columns = spread.and_then(|spread| self.leaf_width(app, &spread, width));
@@ -620,7 +622,7 @@ impl Shell {
 
         let legend = horizontal(14);
         legend.set_halign(gtk::Align::Start);
-        legend.set_margin_start(9);
+        legend.set_margin_start(px(9));
         for (mark, class, key) in [
             ("●", "dot", "occasions"),
             ("◆", "holiday", "holiday"),
@@ -679,7 +681,7 @@ impl Shell {
         };
         let sub = text(&loc.number(range), "muted", loc);
         sub.set_ellipsize(pango::EllipsizeMode::End);
-        sub.set_margin_start(9);
+        sub.set_margin_start(px(9));
         titles.pack_start(&sub, false, false, 0);
         header.pack_start(&titles, true, true, 0);
 
@@ -728,7 +730,7 @@ impl Shell {
         let solar = jalali(day).unwrap();
         let scene = gtk::Overlay::new();
         let art = gtk::DrawingArea::new();
-        art.set_size_request(-1, 172);
+        art.set_size_request(-1, px(172));
         let weak = Rc::downgrade(app);
         art.connect_draw(move |area, cr| {
             if let Some(app) = weak.upgrade() {
@@ -784,8 +786,8 @@ impl Shell {
         accessible(&copy, loc.t("copy_date"));
         copy.set_halign(gtk::Align::End);
         copy.set_valign(gtk::Align::Start);
-        copy.set_margin_top(8);
-        copy.set_margin_end(8);
+        copy.set_margin_top(px(8));
+        copy.set_margin_end(px(8));
         // The menu inherits styles from its button's parents, so mark only these two.
         if cfg.appearance.scenic() {
             style(&content, "scenic");
@@ -855,7 +857,7 @@ impl Shell {
             style(&row, "surface");
             let body = horizontal(14);
             let date = vertical(0);
-            date.set_size_request(58, -1);
+            date.set_size_request(px(58), -1);
             let number = text(&loc.number(cell.day), "entry-date", loc);
             if events.iter().any(|event| event.is_public_holiday) {
                 style(&number, "holiday");
@@ -924,7 +926,7 @@ impl Shell {
         let selected = jalali(app.selected.get()).unwrap();
         let popover = gtk::Popover::new(Some(anchor));
         let content = vertical(8);
-        content.set_border_width(10);
+        content.set_border_width(px(10) as u32);
         style(&popover, "rooz");
         popover.add(&content);
         self.year_picker.replace(Some(popover.clone()));

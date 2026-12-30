@@ -120,6 +120,17 @@ rooz
 > [!TIP]
 > Copying the `.deb` to `/tmp` with `644` permissions lets `_apt` read it from outside a private home folder. Launch Roozlet with `rooz`. To start at login, enable that option in Settings.
 
+### Windows 10 and 11
+
+Download `roozlet-<version>-windows-setup.exe` from the [latest release](https://github.com/saeedt20/Roozlet/releases/latest) and run it. It installs for your user only, needs no administrator rights and includes everything Roozlet uses.
+
+The installer is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+- The card stays behind your windows. Use **Show desktop** (`Win+D`) to see it, or turn on **Always on top** in Settings.
+- Reminders appear as Windows notifications while Roozlet is running.
+- Preferences and notes are in `%APPDATA%\rooz`. Removing Roozlet in Windows Settings keeps them.
+- The commands below work with `%LOCALAPPDATA%\Programs\Roozlet\bin\rooz.exe`.
+
 ### Verify Release Checksums
 
 Download the package, the source archive, and `SHA256SUMS` into the same directory. Run the checksum command there. [Release files](https://github.com/saeedt20/Roozlet/releases/tag/v0.6.0)
@@ -236,7 +247,7 @@ cargo test --locked
 xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ```
 
-### 3. Build a `.deb` Package
+### 3. Build a Package
 
 ```sh
 ./scripts/build-deb.sh
@@ -250,7 +261,7 @@ sudo apt install "./dist/roozlet_0.6.0-1_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 
-See [`docs/RELEASING.md`](docs/RELEASING.md) for source archive generation and release verification, and [`docs/TESTING.md`](docs/TESTING.md) for the complete validation record.
+`./scripts/build-windows.sh` builds the Windows installer on Ubuntu 24.04. See [`docs/RELEASING.md`](docs/RELEASING.md) for its requirements, source archive generation and release verification, and [`docs/TESTING.md`](docs/TESTING.md) for the complete validation record.
 
 ## Documentation & License
 

@@ -1,3 +1,4 @@
+use super::{density, px};
 use crate::{
     calendar::{clamp_day, jalali},
     config::{Config, SEASONS},
@@ -6,10 +7,10 @@ use crate::{
 use chrono::NaiveDate;
 use gtk::{cairo, gdk, gdk_pixbuf::Pixbuf, glib, pango, prelude::*};
 use std::{
+    borrow::Cow,
     cell::RefCell,
     collections::HashMap,
     ffi::{c_char, c_int, c_void, CString},
-    os::unix::ffi::OsStrExt,
 };
 
 #[link(name = "fontconfig")]
@@ -23,7 +24,7 @@ pub fn register_fonts() -> bool {
     let mut complete = true;
     for weight in ["Regular", "Medium", "SemiBold"] {
         let filename = dir.join(format!("Vazirmatn-{weight}.ttf"));
-        let loaded = CString::new(filename.as_os_str().as_bytes()).is_ok_and(|name| {
+        let loaded = CString::new(filename.as_os_str().as_encoded_bytes()).is_ok_and(|name| {
             // Fontconfig keeps the registration in this process. The filename is NUL-terminated.
             unsafe {
                 let config = FcConfigGetCurrent();
@@ -211,9 +212,19 @@ tooltip label {{ color: {fg}; font-family: "{family}"; text-shadow: none; }}
             line = calendar.line,
             fg = calendar.fg,
         );
-    if let Err(error) = provider.load_from_data(css.as_bytes()) {
+    if let Err(error) = provider.load_from_data(scaled(&css, density()).as_bytes()) {
         eprintln!("Roozlet: {error}");
     }
+}
+
+fn scaled(css: &str, density: f64) -> Cow<'_, str> {
+    if density == 1. {
+        return css.into();
+    }
+    let lengths = regex_lite::Regex::new(r"\b(\d+(?:\.\d+)?)px").expect("valid pattern");
+    lengths.replace_all(css, |length: &regex_lite::Captures| {
+        format!("{}px", length[1].parse::<f64>().unwrap() * density)
+    })
 }
 
 fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String {
@@ -461,7 +472,11 @@ pub fn control_transition(cfg: &Config) -> gtk::StackTransitionType {
 }
 
 pub fn icon(name: &str) -> gtk::Image {
-    gtk::Image::from_icon_name(Some(name), gtk::IconSize::Button)
+    let image = gtk::Image::from_icon_name(Some(name), gtk::IconSize::Button);
+    if density() != 1. {
+        image.set_pixel_size(px(16));
+    }
+    image
 }
 
 pub fn register_gtk_names() {
@@ -473,6 +488,17 @@ pub fn register_gtk_names() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lengths_follow_the_display_scale() {
+        assert_eq!(
+            scaled(
+                "a { padding: 0 11px -2.5px; margin: 14px; opacity: .5; }",
+                1.5
+            ),
+            "a { padding: 0 16.5px -3.75px; margin: 21px; opacity: .5; }"
+        );
+    }
     use crate::ui::preferences::COLORS;
 
     #[test]

@@ -1,7 +1,7 @@
 use chrono::{Duration, TimeZone, Utc};
 use rooz::{
     calendar::gregorian,
-    config::{autostart_enabled, set_autostart, Config},
+    config::Config,
     events::Repository,
     locale::Locale,
     personal::{parse_time, Item, Status, Store},
@@ -9,7 +9,9 @@ use rooz::{
 };
 use rusqlite::Connection;
 use serde_json::json;
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 #[test]
 fn legacy_preferences_migrate_without_losing_appearance_or_mixed_locale() {
@@ -61,6 +63,7 @@ fn configuration_writes_atomically_and_preserves_bad_input_in_backup() {
             .personal
             .notifications_enabled
     );
+    #[cfg(unix)]
     assert_eq!(
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o600
@@ -87,8 +90,10 @@ fn configuration_writes_atomically_and_preserves_bad_input_in_backup() {
     assert!(Config::validate(json!({"schema_version":2})).is_err());
 }
 
+#[cfg(unix)]
 #[test]
 fn autostart_uses_the_same_opt_in_path_and_switches_off_cleanly() {
+    use rooz::config::{autostart_enabled, set_autostart};
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("autostart/rooz.desktop");
     let executable = tmp.path().join("rooz");
@@ -128,10 +133,12 @@ fn schema_one_database_made_by_the_legacy_app_opens_and_keeps_occurrence_history
     ").unwrap();
     drop(old);
     let mut store = Store::open(&file).unwrap();
+    #[cfg(unix)]
     assert_eq!(
         fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
         0o700
     );
+    #[cfg(unix)]
     assert_eq!(
         fs::metadata(&file).unwrap().permissions().mode() & 0o777,
         0o600

@@ -37,6 +37,28 @@ Standard debhelper packaging also uses the native Cargo build and staging
 script. Install the dependencies in `debian/control` and run
 `dpkg-buildpackage -us -uc -b`.
 
+## Windows installer
+
+Build it on Ubuntu 24.04. MSYS2 packages are downloaded once and checked against
+the checksums in `windows/packages.lock`.
+
+```sh
+sudo apt install gcc-mingw-w64-x86-64 nsis zstd libglib2.0-bin dpkg-dev
+rustup target add x86_64-pc-windows-gnu
+./scripts/build-windows.sh
+```
+
+The script writes `dist/roozlet-0.6.0-windows-setup.exe`. Run
+`python3 scripts/source-archive.py` afterwards to include it in `SHA256SUMS`.
+`./scripts/test-windows.sh` runs the logic and data tests under Wine. Wine is not
+Windows: also install and start each release on a Windows 11 computer.
+
+`python3 scripts/windows-packages.py --update` moves `windows/packages.lock` to
+the current MSYS2 packages. MSYS2 removes old packages from its main folder in
+time, so update the lock when a download is no longer available.
+
+The installer is not code-signed.
+
 ## GitHub artifacts
 
 CI runs Cargo formatting, Clippy, logic/data tests, an Xvfb GTK smoke test with a

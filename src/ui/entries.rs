@@ -1,5 +1,5 @@
 use super::{
-    accessible, action, button, clear, heading, horizontal, scroll, style, vertical, wrapped,
+    accessible, action, button, clear, heading, horizontal, px, scroll, style, vertical, wrapped,
 };
 use crate::{
     app::App,
@@ -384,7 +384,7 @@ pub fn edit(app: &Rc<App>, day: NaiveDate, id: Option<&str>) {
         ],
     );
     style(&dialog, "rooz");
-    dialog.set_default_size(510, 570);
+    dialog.set_default_size(px(510), px(570));
     dialog.set_default_response(gtk::ResponseType::Accept);
     let discard = dialog.add_button(loc.t("discard"), gtk::ResponseType::Reject);
     // It appears only after Cancel would lose changes.
@@ -395,7 +395,7 @@ pub fn edit(app: &Rc<App>, day: NaiveDate, id: Option<&str>) {
     }
 
     let root = vertical(9);
-    root.set_border_width(14);
+    root.set_border_width(px(14) as u32);
     let title = gtk::Entry::new();
     title.set_max_length(200);
     title.set_text(&item.title);

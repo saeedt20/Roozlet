@@ -8,3 +8,5 @@ pub mod personal;
 pub mod resources;
 pub mod search;
 mod ui;
+#[cfg(windows)]
+mod windows;
