@@ -248,6 +248,18 @@ impl Shell {
             }
         });
         let weak = Rc::downgrade(app);
+        self.window.connect_is_maximized_notify(move |_| {
+            // A window maximized in Settings goes back to the height it had there.
+            let app = weak.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(app) = app.upgrade() {
+                    if app.shell.active() != View::Settings {
+                        app.shell.grow();
+                    }
+                }
+            });
+        });
+        let weak = Rc::downgrade(app);
         self.window.connect_key_press_event(move |_, event| {
             weak.upgrade()
                 .map_or(glib::Propagation::Proceed, |app| app.shell.key(&app, event))
@@ -349,6 +361,9 @@ impl Shell {
     }
 
     fn grow(&self) {
+        if self.window.is_maximized() {
+            return;
+        }
         if let Some(height) = self.tall.take() {
             self.window.resize(self.window.size().0, height);
         }

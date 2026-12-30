@@ -861,6 +861,8 @@ mod tests {
         });
         for language in ["fa", "en"] {
             app.change(|cfg| cfg.language = language.into());
+            // GTK drops the whole stylesheet after one invalid value.
+            assert!(app.provider.to_str().contains("calendar-theme"));
             for section in ["appearance", "dates", "events", "desktop"] {
                 let stack = settings_stack();
                 stack.set_visible_child_name(section);

@@ -309,7 +309,7 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} scale trough {{ background: {line}; border: none; border-radius: 9px; min-height: 5px; }}
 {selector} scale highlight {{ background: {accent}; border: none; border-radius: 9px; }}
 {selector} scale slider {{ background: {accent}; border: none; box-shadow: none; }}
-{selector} scale value {{ color: {muted}; min-width: 34px; margin: 0 8px; }}
+{selector} scale value {{ color: {muted}; min-width: 34px; margin: 0 8px; font-feature-settings: initial; }}
 {selector} switch {{ background-color: {line}; background-image: none; border: none; border-radius: 99px; box-shadow: none; min-width: 42px; min-height: 22px; font-size: 1px; color: transparent; outline: 2px solid {accent_text}; outline-offset: 2px; -gtk-outline-radius: 99px; }}
 {selector} switch:checked {{ background-color: {accent}; }}
 {selector} switch slider {{ background-color: {fg}; background-image: none; border: 3px solid {line}; border-radius: 99px; box-shadow: none; min-width: 16px; min-height: 16px; margin: 0; }}
