@@ -35,9 +35,13 @@ fn cli_rejects_conflicting_flags_and_reports_invalid_user_data() {
     let output = headless(&["--widget", "--calendar"], temp.path());
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("Usage"));
-    let output = headless(&["--widget"], temp.path());
-    assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("graphical display"));
+    // Windows always has a display, so there the card would open.
+    #[cfg(unix)]
+    {
+        let output = headless(&["--widget"], temp.path());
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("graphical display"));
+    }
 
     let calendars = temp.path().join("rooz/calendars");
     std::fs::create_dir_all(&calendars).unwrap();

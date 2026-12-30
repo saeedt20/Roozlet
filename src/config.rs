@@ -1,4 +1,4 @@
-//! Existing schema-1 XDG preferences and autostart entry.
+//! Existing schema-1 preferences, their folders, and starting at login.
 
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -135,10 +135,20 @@ impl Default for Config {
     }
 }
 
-fn xdg(variable: &str, default: &str) -> PathBuf {
+fn folder(variable: &str) -> Option<PathBuf> {
     env::var_os(variable)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
+}
+
+fn xdg(variable: &str, default: &str) -> PathBuf {
+    let default = if cfg!(windows) {
+        "AppData/Roaming"
+    } else {
+        default
+    };
+    folder(variable)
+        .or_else(|| folder("APPDATA").filter(|_| cfg!(windows)))
         .unwrap_or_else(|| gtk::glib::home_dir().join(default))
 }
 
@@ -351,4 +361,29 @@ pub fn set_autostart(path: &Path, enabled: bool, installed: &Path) -> Result<()>
             result => Ok(result?),
         }
     }
+}
+
+#[cfg(unix)]
+const INSTALLED: &str = "/usr/bin/rooz";
+
+/// Whether this copy can start at login.
+pub fn installed() -> bool {
+    #[cfg(unix)]
+    return Path::new(INSTALLED).is_file();
+    #[cfg(windows)]
+    true
+}
+
+pub fn startup() -> bool {
+    #[cfg(unix)]
+    return autostart_enabled(&autostart_path());
+    #[cfg(windows)]
+    env::current_exe().is_ok_and(|program| crate::windows::startup_enabled(&program))
+}
+
+pub fn set_startup(enabled: bool) -> Result<()> {
+    #[cfg(unix)]
+    return set_autostart(&autostart_path(), enabled, Path::new(INSTALLED));
+    #[cfg(windows)]
+    crate::windows::set_startup(&env::current_exe()?, enabled)
 }

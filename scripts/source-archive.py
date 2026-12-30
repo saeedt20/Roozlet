@@ -43,7 +43,8 @@ with (
         entry.uid = entry.gid = 0
         archive.addfile(entry, io.BytesIO(data))
 version = debian_field("Version")
-assets = sorted([target, *DIST.glob(f"roozlet_{version}_*.deb")])
+installers = DIST.glob(f"roozlet-{VERSION}-windows-setup.exe")
+assets = sorted([target, *DIST.glob(f"roozlet_{version}_*.deb"), *installers])
 (DIST / "SHA256SUMS").write_text(
     "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in assets)
 )

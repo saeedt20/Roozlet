@@ -21,10 +21,12 @@ def command(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
 
-def copy_crate_licenses(dest):
-    host = next(line.split()[1] for line in command("rustc", "-vV").splitlines() if line.startswith("host:"))
+def copy_crate_licenses(dest, target=None):
+    target = target or next(
+        line.split()[1] for line in command("rustc", "-vV").splitlines() if line.startswith("host:")
+    )
     metadata = json.loads(command(
-        "cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--filter-platform", host
+        "cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--filter-platform", target
     ))
     notices = []
     for package in sorted(metadata["packages"], key=lambda record: (record["name"], record["version"])):

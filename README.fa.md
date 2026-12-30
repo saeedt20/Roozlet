@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md" lang="en">English</a> · <strong lang="fa">فارسی</strong></p>
 
 <p align="center">
-  <strong>ویجت کوچک و تقویم ماهانهٔ شمسی برای میزکار Xfce با کارکرد آفلاین</strong>
+  <strong>ویجت کوچک و تقویم ماهانهٔ شمسی برای میزکار Xfce و ویندوز با کارکرد آفلاین</strong>
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
   </a>
   <img src="https://img.shields.io/badge/Rust-1.85%2B-222222?style=flat&logo=rust&logoColor=white" alt="Rust 1.85+">
   <img src="https://img.shields.io/badge/GTK-3-4A86CF?style=flat" alt="GTK 3">
-  <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)-2284F2?style=flat" alt="Xfce روی X11">
+  <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)%20%7C%20Windows%2010%2B-2284F2?style=flat" alt="Xfce روی X11 و ویندوز ۱۰ به بالا">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-green?style=flat" alt="مجوز MIT">
   </a>
@@ -41,9 +41,10 @@
 تقویم ماهانه با مناسبت‌ها، تعطیلات رسمی، جستجوی آفلاین، یادداشت‌های شخصی و
 یادآورهای اختیاری باز می‌شود.
 
-**روزلت ۰٫۵٫۳** با Rust و GTK 3 برای Xfce روی X11 ساخته شده است. قلم **وزیرمتن**
+**روزلت ۰٫۶٫۰** با Rust و GTK 3 برای Xfce روی X11 ساخته شده است و اکنون
+روی ویندوز ۱۰ و ۱۱ هم اجرا می‌شود. قلم **وزیرمتن**
 همراه برنامه است و تنظیمات، یادداشت‌ها و سابقهٔ اعلان‌های نصب قبلی خوانده می‌شوند.
-[یادداشت‌های نسخه](docs/releases/v0.5.3.md)
+[یادداشت‌های نسخه](docs/releases/v0.6.0.md)
 
 > [!NOTE]
 > نام برنامه **روزلت / Roozlet** است و برای اجرا و نصب از نام `rooz` استفاده می‌شود.
@@ -94,7 +95,7 @@
   - کارت روز هفته، مناسبت‌های امروز و شمارش معکوس تا تعطیلی رسمی بعدی را نشان می‌دهد.
   - از منوی راست‌کلیک می‌توانید تاریخ را به شکل نوشتاری یا عددی (سال/ماه/روز) کپی کنید. نمایش عددی در راهنمای شناور و جزئیات روز نیز از تنظیمات قابل انتخاب است.
 - **تقویم ماهانه و مناسبت‌ها**
-  - جدول پنج یا شش‌ردیفه، امروز، روز انتخاب‌شده، جمعه، یادداشت‌های شخصی (`◇`) و تعطیلات رسمی را جداگانه مشخص می‌کند.
+  - جدول شش‌ردیفه، امروز، روز انتخاب‌شده، جمعه، یادداشت‌های شخصی (`◇`) و تعطیلات رسمی را جداگانه مشخص می‌کند.
   - برای انتخاب ماه و سال، روی عنوان ماه کلیک کنید، روی «امروز» راست‌کلیک کنید یا `Shift+F10` را بزنید.
   - فیلترهای مناسبت‌های ملی و فرهنگی، مذهبی، بین‌المللی و تعطیلات رسمی در دسترس‌اند.
 - **جستجوی آفلاین، یادداشت و یادآور**
@@ -111,18 +112,18 @@
 
 ## نصب
 
-### نصب روزلت ۰٫۵٫۳
+### نصب روزلت ۰٫۶٫۰
 
 بستهٔ بومی x86-64 روی Ubuntu 24.04 ساخته شده و برای Linux Mint 22 و Ubuntu 24.04
 در دسترس است. برای معماری‌های دیگر، برنامه را از کد منبع بسازید.
 [ساخت از کد منبع](#ساخت-از-کد-منبع)
 
 بسته را بارگیری و فرمان‌های زیر را در پوشهٔ فایل بارگیری‌شده اجرا کنید.
-[دریافت roozlet_0.5.3-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.5.3/roozlet_0.5.3-1_amd64.deb)
+[دریافت roozlet_0.6.0-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet_0.6.0-1_amd64.deb)
 
 ```sh
-install -m 644 ./roozlet_0.5.3-1_amd64.deb /tmp/roozlet_0.5.3-1_amd64.deb
-sudo apt install /tmp/roozlet_0.5.3-1_amd64.deb
+install -m 644 ./roozlet_0.6.0-1_amd64.deb /tmp/roozlet_0.6.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.6.0-1_amd64.deb
 rooz
 ```
 
@@ -130,14 +131,29 @@ rooz
 > کپی بسته در `/tmp` با مجوز `644` به `_apt` اجازه می‌دهد فایل را بخواند.
 > روزلت را با `rooz` اجرا کنید. برای اجرای هنگام ورود، گزینهٔ مربوط را در تنظیمات روشن کنید.
 
+### ویندوز ۱۰ و ۱۱
+
+نصب‌کننده را بارگیری و اجرا کنید.
+[دریافت roozlet-0.6.0-windows-setup.exe](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet-0.6.0-windows-setup.exe)
+
+برنامه فقط برای کاربر شما نصب می‌شود، به دسترسی مدیر نیاز ندارد و همهٔ فایل‌های لازم را همراه دارد.
+
+نصب‌کننده امضای دیجیتال ندارد و ممکن است ویندوز پیام «Windows protected your PC» را
+نشان دهد. **More info** و سپس **Run anyway** را بزنید.
+
+- کارت پشت پنجره‌ها می‌ماند. برای دیدن آن `Win+D` را بزنید یا «همیشه روی پنجره‌ها» را در تنظیمات روشن کنید.
+- یادآورها تا وقتی روزلت باز است به شکل اعلان ویندوز نمایش داده می‌شوند.
+- تنظیمات و یادداشت‌ها در `%APPDATA%\rooz` هستند و با حذف برنامه پاک نمی‌شوند.
+- فرمان‌های پایین با `%LOCALAPPDATA%\Programs\Roozlet\bin\rooz.exe` کار می‌کنند.
+
 ### بررسی درستی فایل‌ها
 
-بستهٔ نصب، بایگانی کد منبع و فایل `SHA256SUMS` را در یک پوشه ذخیره کنید و
-فرمان زیر را همان‌جا اجرا کنید.
-[فایل‌های نسخهٔ ۰٫۵٫۳](https://github.com/saeedt20/Roozlet/releases/tag/v0.5.3)
+فایل `SHA256SUMS` را کنار فایل‌های بارگیری‌شده ذخیره کنید و فرمان زیر را
+همان‌جا اجرا کنید.
+[فایل‌های نسخهٔ ۰٫۶٫۰](https://github.com/saeedt20/Roozlet/releases/tag/v0.6.0)
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 ### ارتقا
@@ -147,8 +163,8 @@ sha256sum -c SHA256SUMS
 
 ```sh
 rooz --quit
-install -m 644 ./roozlet_0.5.3-1_amd64.deb /tmp/roozlet_0.5.3-1_amd64.deb
-sudo apt install /tmp/roozlet_0.5.3-1_amd64.deb
+install -m 644 ./roozlet_0.6.0-1_amd64.deb /tmp/roozlet_0.6.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.6.0-1_amd64.deb
 rooz
 ```
 
@@ -254,14 +270,14 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-بستهٔ بومی با نام `roozlet_0.5.3-1_<architecture>.deb` و فایل بررسی درستی در
+بستهٔ بومی با نام `roozlet_0.6.0-1_<architecture>.deb` و فایل بررسی درستی در
 پوشهٔ `dist/` قرار می‌گیرند. برای ساخت بستهٔ سازگار با Linux Mint 22،
 از Ubuntu 24.04 یا Linux Mint 22.3 استفاده کنید. برای ارتقای نسخهٔ نصب‌شده
 روی دستگاه سازنده، از فرمان‌های زیر استفاده کنید.
 
 ```sh
 rooz --quit
-sudo apt install "./dist/roozlet_0.5.3-1_$(dpkg --print-architecture).deb"
+sudo apt install "./dist/roozlet_0.6.0-1_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 

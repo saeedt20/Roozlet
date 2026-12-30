@@ -16,12 +16,25 @@ pub fn direction(loc: Locale) -> TextDirection {
     }
 }
 
+/// The part of the display scale that GTK does not apply itself. Always 1 on Linux.
+pub fn density() -> f64 {
+    #[cfg(unix)]
+    return 1.;
+    #[cfg(windows)]
+    crate::windows::density()
+}
+
+/// A length for GTK, which does not know about `density`.
+pub fn px(length: i32) -> i32 {
+    (f64::from(length) * density()).round() as i32
+}
+
 pub fn vertical(spacing: i32) -> gtk::Box {
-    gtk::Box::new(Orientation::Vertical, spacing)
+    gtk::Box::new(Orientation::Vertical, px(spacing))
 }
 
 pub fn horizontal(spacing: i32) -> gtk::Box {
-    gtk::Box::new(Orientation::Horizontal, spacing)
+    gtk::Box::new(Orientation::Horizontal, px(spacing))
 }
 
 pub fn style(widget: &impl IsA<gtk::Widget>, class: &str) {

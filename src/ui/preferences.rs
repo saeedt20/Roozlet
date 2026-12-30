@@ -1,6 +1,6 @@
 use super::{
-    accessible, action, button, card, clear, horizontal, scroll, shell::Spread, style, tabs, text,
-    theme, vertical, wrapped,
+    accessible, action, button, card, clear, density, horizontal, px, scroll, shell::Spread, style,
+    tabs, text, theme, vertical, wrapped,
 };
 use crate::{
     app::App,
@@ -12,13 +12,11 @@ use crate::{
 use gtk::{cairo, gdk, glib, pango, prelude::*};
 use std::{
     cell::{Cell, RefCell},
-    path::Path,
     rc::Rc,
     time::Duration,
 };
 
 const SECTIONS: [&str; 4] = ["appearance", "dates", "events", "desktop"];
-const INSTALLED: &str = "/usr/bin/rooz";
 
 /// Accents named after familiar Persian colors. The first is the classic style's own.
 pub const COLORS: [(&str, &str); 5] = [
@@ -67,7 +65,7 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) -> Page {
     });
     for key in SECTIONS {
         let group = vertical(2);
-        group.set_margin_end(10);
+        group.set_margin_end(px(10));
         match key {
             "appearance" => prefs.appearance(&group),
             "dates" => prefs.dates(&group),
@@ -284,7 +282,7 @@ impl Preferences<'_> {
         let loc = self.loc;
         let place = horizontal(16);
         let screen = self.drawing(card::draw_screen, |app| app.card.screen_ratio(app));
-        screen.set_width_request(160);
+        screen.set_width_request(px(160));
         accessible(&screen, loc.t("card_place"));
         card::connect_screen(self.app, &screen);
         let held = screen.clone();
@@ -304,17 +302,18 @@ impl Preferences<'_> {
         place.pack_start(&position, true, true, 0);
         root.pack_start(&place, false, false, 0);
         self.toggle(root, "above", None, |cfg| &mut cfg.window.always_on_top);
-        self.toggle(root, "all_workspaces", None, |cfg| {
-            &mut cfg.window.all_workspaces
-        });
+        if cfg!(unix) {
+            self.toggle(root, "all_workspaces", None, |cfg| {
+                &mut cfg.window.all_workspaces
+            });
+        }
 
         divide(root);
-        let path = config::autostart_path();
         let startup = gtk::Switch::new();
-        startup.set_active(config::autostart_enabled(&path));
+        startup.set_active(config::startup());
         let weak = Rc::downgrade(self.app);
         startup.connect_state_set(move |switch, requested| {
-            if let Err(error) = config::set_autostart(&path, requested, Path::new(INSTALLED)) {
+            if let Err(error) = config::set_startup(requested) {
                 if let Some(app) = weak.upgrade() {
                     app.error(&error.to_string());
                 }
@@ -324,8 +323,7 @@ impl Preferences<'_> {
             }
             glib::Propagation::Proceed
         });
-        let missing = !Path::new(INSTALLED).is_file();
-        let help = missing.then(|| wrapped(loc.t("startup_help"), "muted", loc));
+        let help = (!config::installed()).then(|| wrapped(loc.t("startup_help"), "muted", loc));
         self.row(root, "startup", &startup, help);
         self.toggle(root, "motion_effects", None, |cfg| {
             &mut cfg.appearance.motion_effects
@@ -393,7 +391,7 @@ impl Preferences<'_> {
     fn landscapes(&self, root: &gtk::Box) {
         let grid = gtk::Grid::new();
         grid.set_column_homogeneous(true);
-        grid.set_margin_top(4);
+        grid.set_margin_top(px(4));
         style(&grid, "tiles");
         let [spring, summer, autumn, winter] = SEASONS;
         let values = ["auto", spring, summer, autumn, winter, "classic"];
@@ -419,7 +417,7 @@ impl Preferences<'_> {
         for (index, (radio, value)) in (0..).zip(radios.iter().zip(values)) {
             let picture = gtk::Overlay::new();
             let art = gtk::DrawingArea::new();
-            art.set_size_request(72, 44);
+            art.set_size_request(px(72), px(44));
             let weak = Rc::downgrade(self.app);
             art.connect_draw(move |art, cr| {
                 if let Some(app) = weak.upgrade() {
@@ -432,8 +430,8 @@ impl Preferences<'_> {
             let name = text(self.loc.t(value), "", self.loc);
             name.set_ellipsize(pango::EllipsizeMode::End);
             name.set_valign(gtk::Align::End);
-            name.set_margin_start(9);
-            name.set_margin_bottom(3);
+            name.set_margin_start(px(9));
+            name.set_margin_bottom(px(3));
             if value != "classic" {
                 style(&name, "over-scene");
             }
@@ -477,7 +475,7 @@ impl Preferences<'_> {
         for (radio, (value, name)) in radios.iter().zip(options) {
             radio.set_tooltip_text(Some(name));
             let paint = gtk::DrawingArea::new();
-            paint.set_size_request(20, 20);
+            paint.set_size_request(px(20), px(20));
             let weak = Rc::downgrade(self.app);
             paint.connect_draw(move |_, cr| {
                 if let Some(app) = weak.upgrade() {
@@ -822,8 +820,8 @@ impl Preferences<'_> {
 
 fn divide(root: &gtk::Box) {
     let line = gtk::Separator::new(gtk::Orientation::Horizontal);
-    line.set_margin_top(5);
-    line.set_margin_bottom(5);
+    line.set_margin_top(px(5));
+    line.set_margin_bottom(px(5));
     root.pack_start(&line, false, false, 0);
 }
 
@@ -898,6 +896,7 @@ fn swatch(app: &App, cr: &cairo::Context, value: &str) {
         cfg.appearance.accent_color = value.into();
     }
     let palette = theme::palette(&cfg, app.today.get(), None);
+    cr.scale(density(), density());
     theme::source(cr, &palette.accent, 1.);
     cr.arc(10., 10., 10., 0., std::f64::consts::TAU);
     let _ = cr.fill();

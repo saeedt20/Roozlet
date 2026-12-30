@@ -7,7 +7,7 @@
 <p align="center"><strong>English</strong> · <a href="README.fa.md" lang="fa">فارسی</a></p>
 
 <p align="center">
-  <strong>A compact offline Persian (Shamsi) calendar widget and month planner for Xfce.</strong>
+  <strong>A compact offline Persian (Shamsi) calendar widget and month planner for Xfce and Windows.</strong>
 </p>
 
 <p align="center">
@@ -19,14 +19,14 @@
   </a>
   <img src="https://img.shields.io/badge/Rust-1.85%2B-222222?style=flat&logo=rust&logoColor=white" alt="Rust 1.85+">
   <img src="https://img.shields.io/badge/GTK-3-4A86CF?style=flat" alt="GTK 3">
-  <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)-2284F2?style=flat" alt="Xfce X11">
+  <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)%20%7C%20Windows%2010%2B-2284F2?style=flat" alt="Xfce X11 and Windows 10 or later">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-green?style=flat" alt="MIT license">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/saeedt20/Roozlet/releases/latest">Download (.deb)</a> ·
+  <a href="https://github.com/saeedt20/Roozlet/releases/latest">Download (.deb, .exe)</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
   <a href="#installation">Install</a> ·
@@ -38,7 +38,7 @@
 
 **Roozlet** keeps **Persian (Solar Hijri)**, **Gregorian**, and **verified Iranian Hijri** dates together on a lightweight desktop card (`320 × 236` logical px). Double-click the card to open a full month calendar with Iranian occasions, statutory public holidays, instant offline search, private notes, and optional desktop reminders.
 
-**Roozlet 0.5.3** runs on Rust and GTK 3 for Xfce on X11. It bundles **Vazirmatn** fonts and opens your existing preferences, SQLite entries, and reminder history. [Release notes](docs/releases/v0.5.3.md)
+**Roozlet 0.6.0** runs on Rust and GTK 3 for Xfce on X11, and now also on Windows 10 and 11. It bundles **Vazirmatn** fonts and opens your existing preferences, SQLite entries, and reminder history. [Release notes](docs/releases/v0.6.0.md)
 
 > [!NOTE]
 > The visible branding is **Roozlet / روزلت**, while the CLI command and Debian package name remain **`rooz`** so existing installations upgrade cleanly. Roozlet targets **Xfce on X11**; Wayland has not been validated.
@@ -88,7 +88,7 @@
   - Displays the weekday, today's top occasions, and a next public-holiday countdown.
   - Copy dates in text or numerical (`YYYY/MM/DD`) format from the context menu. Settings can also display numerical dates in tooltips and the day details.
 - **Full Month Calendar & Occasions**
-  - Compact 5/6-row grid with separate visual/accessible states for **Today**, **Selected day**, **Fridays**, **Personal markers (`◇`)**, and **Statutory public holidays**.
+  - Compact six-row grid with separate visual/accessible states for **Today**, **Selected day**, **Fridays**, **Personal markers (`◇`)**, and **Statutory public holidays**.
   - Quick **12-month & year picker** (click the month header, right-click **Today**, or press `Shift+F10`).
   - Category filters for *National/Cultural*, *Religious*, *International*, and *Public Holidays*.
 - **Offline Search, Notes & Reminders**
@@ -105,27 +105,40 @@
 
 ## Installation
 
-### Install Roozlet 0.5.3
+### Install Roozlet 0.6.0
 
 The release includes a native x86-64 package built on Ubuntu 24.04 for Linux Mint 22 and Ubuntu 24.04. For other architectures, use the source build. [Build from Source](#build-from-source)
 
-Download the Debian package and run the commands below from your download directory. [Download roozlet_0.5.3-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.5.3/roozlet_0.5.3-1_amd64.deb)
+Download the Debian package and run the commands below from your download directory. [Download roozlet_0.6.0-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet_0.6.0-1_amd64.deb)
 
 ```sh
-install -m 644 ./roozlet_0.5.3-1_amd64.deb /tmp/roozlet_0.5.3-1_amd64.deb
-sudo apt install /tmp/roozlet_0.5.3-1_amd64.deb
+install -m 644 ./roozlet_0.6.0-1_amd64.deb /tmp/roozlet_0.6.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.6.0-1_amd64.deb
 rooz
 ```
 
 > [!TIP]
 > Copying the `.deb` to `/tmp` with `644` permissions lets `_apt` read it from outside a private home folder. Launch Roozlet with `rooz`. To start at login, enable that option in Settings.
 
+### Windows 10 and 11
+
+Download the installer and run it. [Download roozlet-0.6.0-windows-setup.exe](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet-0.6.0-windows-setup.exe)
+
+It installs for your user only, needs no administrator rights and includes everything Roozlet uses.
+
+The installer is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+- The card stays behind your windows. Use **Show desktop** (`Win+D`) to see it, or turn on **Always on top** in Settings.
+- Reminders appear as Windows notifications while Roozlet is running.
+- Preferences and notes are in `%APPDATA%\rooz`. Removing Roozlet in Windows Settings keeps them.
+- The commands below work with `%LOCALAPPDATA%\Programs\Roozlet\bin\rooz.exe`.
+
 ### Verify Release Checksums
 
-Download the package, the source archive, and `SHA256SUMS` into the same directory. Run the checksum command there. [Release files](https://github.com/saeedt20/Roozlet/releases/tag/v0.5.3)
+Download `SHA256SUMS` into the same directory as the files you downloaded. Run the checksum command there. [Release files](https://github.com/saeedt20/Roozlet/releases/tag/v0.6.0)
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 ### Upgrading
@@ -134,8 +147,8 @@ Stop the running instance before installing the package. Start Roozlet again aft
 
 ```sh
 rooz --quit
-install -m 644 ./roozlet_0.5.3-1_amd64.deb /tmp/roozlet_0.5.3-1_amd64.deb
-sudo apt install /tmp/roozlet_0.5.3-1_amd64.deb
+install -m 644 ./roozlet_0.6.0-1_amd64.deb /tmp/roozlet_0.6.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.6.0-1_amd64.deb
 rooz
 ```
 
@@ -236,21 +249,21 @@ cargo test --locked
 xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ```
 
-### 3. Build a `.deb` Package
+### 3. Build a Package
 
 ```sh
 ./scripts/build-deb.sh
 ```
 
-The rootless build writes `dist/roozlet_0.5.3-1_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. When upgrading a local installation, stop the running instance before installing the package.
+The rootless build writes `dist/roozlet_0.6.0-1_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. When upgrading a local installation, stop the running instance before installing the package.
 
 ```sh
 rooz --quit
-sudo apt install "./dist/roozlet_0.5.3-1_$(dpkg --print-architecture).deb"
+sudo apt install "./dist/roozlet_0.6.0-1_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 
-See [`docs/RELEASING.md`](docs/RELEASING.md) for source archive generation and release verification, and [`docs/TESTING.md`](docs/TESTING.md) for the complete validation record.
+`./scripts/build-windows.sh` builds the Windows installer on Ubuntu 24.04. See [`docs/RELEASING.md`](docs/RELEASING.md) for its requirements, source archive generation and release verification, and [`docs/TESTING.md`](docs/TESTING.md) for the complete validation record.
 
 ## Documentation & License
 

@@ -8,6 +8,7 @@ assets are independent of the working directory. No runtime network calls.
 - Run `scripts/test-gui.sh` on a graphical display.
 - Validate data with `scripts/dev-run.sh --check-data`.
 - Build the package with `scripts/build-deb.sh`.
+- Build the Windows installer with `scripts/build-windows.sh`.
 
 Keep the authoritative application version in Cargo.toml and match it in the
 Debian changelog. Follow docs/DATA_SOURCES.md when updating annual data. Never

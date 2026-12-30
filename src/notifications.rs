@@ -1,4 +1,4 @@
-//! Optional freedesktop reminders over the local session bus.
+//! Optional reminders, over the local session bus on Linux.
 
 use crate::{
     app::App,
@@ -6,15 +6,22 @@ use crate::{
     personal::{Item, Occurrence, Status},
 };
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
-use gtk::{gio, glib, glib::variant::ToVariant};
+use gtk::glib;
+#[cfg(unix)]
+use gtk::{gio, glib::variant::ToVariant};
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap},
     rc::Rc,
 };
 
+#[cfg(unix)]
 const SERVICE: &str = "org.freedesktop.Notifications";
+#[cfg(unix)]
 const PATH: &str = "/org/freedesktop/Notifications";
+/// Windows does not say which notification was clicked, so only the latest day is kept.
+#[cfg(windows)]
+const LATEST: u32 = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Key {
@@ -70,6 +77,7 @@ pub struct Notifier {
     history: RefCell<History>,
     task: RefCell<Option<glib::JoinHandle<()>>>,
     queued_test: Cell<bool>,
+    #[cfg(unix)]
     connection: RefCell<Option<(gio::DBusConnection, gio::SignalSubscriptionId)>>,
     targets: RefCell<BTreeMap<u32, NaiveDate>>,
 }
@@ -144,15 +152,7 @@ impl Notifier {
     }
 
     async fn dispatch(app: &Rc<App>, batch: Vec<Occurrence>, test: bool) {
-        let connection = Self::connect(app).await;
-        let capabilities = match &connection {
-            Some(connection) => call(connection, "GetCapabilities", None, "(as)")
-                .await
-                .ok()
-                .and_then(|result| result.get::<(Vec<String>,)>())
-                .map(|result| result.0),
-            None => None,
-        };
+        let service = Self::service(app).await;
         for occurrence in batch {
             if !app.config.borrow().personal.notifications_enabled {
                 break;
@@ -160,16 +160,7 @@ impl Notifier {
             if !test && !still_eligible(app, &occurrence) {
                 continue;
             }
-            let id = if let (Some(connection), Some(capabilities)) = (&connection, &capabilities) {
-                let params = payload(app, &occurrence, capabilities, test);
-                call(connection, "Notify", Some(&params), "(u)")
-                    .await
-                    .ok()
-                    .and_then(|result| result.get::<(u32,)>())
-                    .map(|result| result.0)
-            } else {
-                None
-            };
+            let id = Self::send(app, &service, &occurrence, test).await;
             let success = id.is_some();
             if let Some(id) = id {
                 let mut targets = app.notifier.targets.borrow_mut();
@@ -200,6 +191,56 @@ impl Notifier {
         }
     }
 
+    /// The notification service and what it can do.
+    #[cfg(unix)]
+    async fn service(app: &Rc<App>) -> Option<(gio::DBusConnection, Vec<String>)> {
+        let connection = Self::connect(app).await?;
+        let capabilities = call(&connection, "GetCapabilities", None, "(as)")
+            .await
+            .ok()?
+            .get::<(Vec<String>,)>()?
+            .0;
+        Some((connection, capabilities))
+    }
+
+    #[cfg(unix)]
+    async fn send(
+        app: &App,
+        service: &Option<(gio::DBusConnection, Vec<String>)>,
+        occurrence: &Occurrence,
+        test: bool,
+    ) -> Option<u32> {
+        let (connection, capabilities) = service.as_ref()?;
+        let params = payload(app, occurrence, capabilities, test);
+        let result = call(connection, "Notify", Some(&params), "(u)")
+            .await
+            .ok()?;
+        Some(result.get::<(u32,)>()?.0)
+    }
+
+    #[cfg(windows)]
+    async fn service(app: &Rc<App>) {
+        use crate::windows::{on_click, Click};
+        let weak = Rc::downgrade(app);
+        on_click(move |click| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let day = app.notifier.targets.borrow().get(&LATEST).copied();
+            match (click, day) {
+                (Click::Notification, Some(day)) => app.select(day, false),
+                _ => app.show(app.shell.active()),
+            }
+        });
+    }
+
+    #[cfg(windows)]
+    async fn send(app: &App, _: &(), occurrence: &Occurrence, test: bool) -> Option<u32> {
+        let (title, body) = text(app, occurrence, test);
+        crate::windows::notify(&title, &body).then_some(LATEST)
+    }
+
+    #[cfg(unix)]
     async fn connect(app: &Rc<App>) -> Option<gio::DBusConnection> {
         if let Some((connection, _)) = app.notifier.connection.borrow().as_ref() {
             if !connection.is_closed() {
@@ -247,9 +288,12 @@ impl Notifier {
         if let Some(task) = self.task.borrow_mut().take() {
             task.abort();
         }
+        #[cfg(unix)]
         if let Some((connection, subscription)) = self.connection.borrow_mut().take() {
             connection.signal_unsubscribe(subscription);
         }
+        #[cfg(windows)]
+        crate::windows::remove_icon();
         self.targets.borrow_mut().clear();
     }
 }
@@ -270,6 +314,7 @@ fn still_eligible(app: &App, occurrence: &Occurrence) -> bool {
     }
 }
 
+#[cfg(unix)]
 async fn call(
     connection: &gio::DBusConnection,
     method: &str,
@@ -290,12 +335,8 @@ async fn call(
         .await
 }
 
-fn payload(
-    app: &App,
-    occurrence: &Occurrence,
-    capabilities: &[String],
-    test: bool,
-) -> glib::Variant {
+/// The title and text to show for an occurrence.
+fn text(app: &App, occurrence: &Occurrence, test: bool) -> (String, String) {
     let loc = app.locale();
     let item = &occurrence.item;
     let mut body = if test {
@@ -311,6 +352,25 @@ fn payload(
         ))
     };
     body.extend(item.body.chars().take(300));
+    let title = item
+        .title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(120)
+        .collect();
+    (title, body)
+}
+
+#[cfg(unix)]
+fn payload(
+    app: &App,
+    occurrence: &Occurrence,
+    capabilities: &[String],
+    test: bool,
+) -> glib::Variant {
+    let (summary, mut body) = text(app, occurrence, test);
     if capabilities
         .iter()
         .any(|capability| capability == "body-markup")
@@ -321,7 +381,7 @@ fn payload(
         .iter()
         .any(|capability| capability == "actions")
     {
-        vec!["default", loc.t("open")]
+        vec!["default", app.locale().t("open")]
     } else {
         Vec::new()
     };
@@ -329,14 +389,6 @@ fn payload(
         ("desktop-entry", "rooz".to_variant()),
         ("urgency", 1u8.to_variant()),
     ]);
-    let summary: String = item
-        .title
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(120)
-        .collect();
     (
         "Roozlet", 0u32, "rooz", summary, body, actions, hints, -1i32,
     )

@@ -1,5 +1,36 @@
 # Validation record
 
+## 0.6.0 — 30 December 2026
+
+- Formatting, Clippy, 24 logic and data tests, and the calendar validator passed.
+  The GTK smoke test passed at 100% and 200% scaling with the default theme and
+  Arc-Dark. It also covers Settings without scrolling in both languages, column
+  changes at 47 window widths, picker keys and a stylesheet that loads completely.
+- Under Xfwm4 on virtual X11, all 24 desktop checks passed. They now include the
+  shorter Settings window and the calendar height after un-maximizing.
+- On Ubuntu 24.04, the published 0.5.3 package was installed, given a synthetic
+  profile with changed preferences and one note, and upgraded to 0.6.0. The
+  preferences and the note were unchanged. Removing the package kept both.
+- A physical Xfce desktop, several monitors and Wayland remain unverified.
+
+## Windows installer — 30 December 2026
+
+Checked with the cross-compiled installer under Wine 9 on Ubuntu 24.04. **It has
+not been run on a Windows computer yet.**
+
+- The 26 unit and data tests and Clippy for `x86_64-pc-windows-gnu` passed.
+- Installing, upgrading over the running app and uninstalling worked, also in a
+  folder with a Persian name. Uninstalling kept preferences and notes and removed
+  the login entry.
+- The calendar, Settings, search, notes, color and font choosers were checked in
+  Persian and English, dark and light, and at 100%, 125%, 150% and 200% scaling.
+- The card stayed behind other windows, came forward for a simulated Show desktop,
+  and kept its place. Always on top, start at login, a due reminder and opening its
+  day from the notification worked. A saved note was still there after a restart.
+- Wine has no keyboard layout files, so Tab and Escape in dialogs were checked with
+  a small test layout. Wine's taskbar lists the card; Windows should leave it out.
+- Several monitors with different scaling, touch and Windows 10 remain unverified.
+
 ## Rust port
 
 - `cargo test --locked` passed 22 tests, including conversion across every
