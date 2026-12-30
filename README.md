@@ -7,7 +7,7 @@
 <p align="center"><strong>English</strong> · <a href="README.fa.md" lang="fa">فارسی</a></p>
 
 <p align="center">
-  <strong>A compact offline Persian (Shamsi) calendar widget and month planner for Xfce.</strong>
+  <strong>A compact offline Persian (Shamsi) calendar widget and month planner for Xfce and Windows.</strong>
 </p>
 
 <p align="center">
@@ -19,14 +19,14 @@
   </a>
   <img src="https://img.shields.io/badge/Rust-1.85%2B-222222?style=flat&logo=rust&logoColor=white" alt="Rust 1.85+">
   <img src="https://img.shields.io/badge/GTK-3-4A86CF?style=flat" alt="GTK 3">
-  <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)-2284F2?style=flat" alt="Xfce X11">
+  <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)%20%7C%20Windows%2010%2B-2284F2?style=flat" alt="Xfce X11 and Windows 10 or later">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-green?style=flat" alt="MIT license">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/saeedt20/Roozlet/releases/latest">Download (.deb)</a> ·
+  <a href="https://github.com/saeedt20/Roozlet/releases/latest">Download (.deb, .exe)</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
   <a href="#installation">Install</a> ·
@@ -38,7 +38,7 @@
 
 **Roozlet** keeps **Persian (Solar Hijri)**, **Gregorian**, and **verified Iranian Hijri** dates together on a lightweight desktop card (`320 × 236` logical px). Double-click the card to open a full month calendar with Iranian occasions, statutory public holidays, instant offline search, private notes, and optional desktop reminders.
 
-**Roozlet 0.6.0** runs on Rust and GTK 3 for Xfce on X11. It bundles **Vazirmatn** fonts and opens your existing preferences, SQLite entries, and reminder history. [Release notes](docs/releases/v0.6.0.md)
+**Roozlet 0.6.0** runs on Rust and GTK 3 for Xfce on X11, and now also on Windows 10 and 11. It bundles **Vazirmatn** fonts and opens your existing preferences, SQLite entries, and reminder history. [Release notes](docs/releases/v0.6.0.md)
 
 > [!NOTE]
 > The visible branding is **Roozlet / روزلت**, while the CLI command and Debian package name remain **`rooz`** so existing installations upgrade cleanly. Roozlet targets **Xfce on X11**; Wayland has not been validated.
@@ -122,7 +122,9 @@ rooz
 
 ### Windows 10 and 11
 
-Download `roozlet-<version>-windows-setup.exe` from the [latest release](https://github.com/saeedt20/Roozlet/releases/latest) and run it. It installs for your user only, needs no administrator rights and includes everything Roozlet uses.
+Download the installer and run it. [Download roozlet-0.6.0-windows-setup.exe](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet-0.6.0-windows-setup.exe)
+
+It installs for your user only, needs no administrator rights and includes everything Roozlet uses.
 
 The installer is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
@@ -133,10 +135,10 @@ The installer is not signed, so Windows may show "Windows protected your PC". Ch
 
 ### Verify Release Checksums
 
-Download the package, the source archive, and `SHA256SUMS` into the same directory. Run the checksum command there. [Release files](https://github.com/saeedt20/Roozlet/releases/tag/v0.6.0)
+Download `SHA256SUMS` into the same directory as the files you downloaded. Run the checksum command there. [Release files](https://github.com/saeedt20/Roozlet/releases/tag/v0.6.0)
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 ### Upgrading

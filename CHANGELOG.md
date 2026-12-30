@@ -2,6 +2,7 @@
 
 ## 0.6.0 — 2026-12-30
 
+- Run on 64-bit Windows 10 and 11, with an installer that needs no administrator rights.
 - Show the selected day as a calendar leaf beside the month, with its season's landscape, dates, occasions and notes.
 - Give every month six rows and explain the marks in a legend.
 - Remove the boxes from the desktop card and enlarge its Shamsi day.

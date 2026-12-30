@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md" lang="en">English</a> · <strong lang="fa">فارسی</strong></p>
 
 <p align="center">
-  <strong>ویجت کوچک و تقویم ماهانهٔ شمسی برای میزکار Xfce با کارکرد آفلاین</strong>
+  <strong>ویجت کوچک و تقویم ماهانهٔ شمسی برای میزکار Xfce و ویندوز با کارکرد آفلاین</strong>
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
   </a>
   <img src="https://img.shields.io/badge/Rust-1.85%2B-222222?style=flat&logo=rust&logoColor=white" alt="Rust 1.85+">
   <img src="https://img.shields.io/badge/GTK-3-4A86CF?style=flat" alt="GTK 3">
-  <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)-2284F2?style=flat" alt="Xfce روی X11">
+  <img src="https://img.shields.io/badge/Desktop-Xfce%20(X11)%20%7C%20Windows%2010%2B-2284F2?style=flat" alt="Xfce روی X11 و ویندوز ۱۰ به بالا">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-green?style=flat" alt="مجوز MIT">
   </a>
@@ -41,7 +41,8 @@
 تقویم ماهانه با مناسبت‌ها، تعطیلات رسمی، جستجوی آفلاین، یادداشت‌های شخصی و
 یادآورهای اختیاری باز می‌شود.
 
-**روزلت ۰٫۶٫۰** با Rust و GTK 3 برای Xfce روی X11 ساخته شده است. قلم **وزیرمتن**
+**روزلت ۰٫۶٫۰** با Rust و GTK 3 برای Xfce روی X11 ساخته شده است و اکنون
+روی ویندوز ۱۰ و ۱۱ هم اجرا می‌شود. قلم **وزیرمتن**
 همراه برنامه است و تنظیمات، یادداشت‌ها و سابقهٔ اعلان‌های نصب قبلی خوانده می‌شوند.
 [یادداشت‌های نسخه](docs/releases/v0.6.0.md)
 
@@ -132,8 +133,9 @@ rooz
 
 ### ویندوز ۱۰ و ۱۱
 
-فایل `roozlet-<version>-windows-setup.exe` را از
-[آخرین نسخه](https://github.com/saeedt20/Roozlet/releases/latest) بارگیری و اجرا کنید.
+نصب‌کننده را بارگیری و اجرا کنید.
+[دریافت roozlet-0.6.0-windows-setup.exe](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet-0.6.0-windows-setup.exe)
+
 برنامه فقط برای کاربر شما نصب می‌شود، به دسترسی مدیر نیاز ندارد و همهٔ فایل‌های لازم را همراه دارد.
 
 نصب‌کننده امضای دیجیتال ندارد و ممکن است ویندوز پیام «Windows protected your PC» را
@@ -146,12 +148,12 @@ rooz
 
 ### بررسی درستی فایل‌ها
 
-بستهٔ نصب، بایگانی کد منبع و فایل `SHA256SUMS` را در یک پوشه ذخیره کنید و
-فرمان زیر را همان‌جا اجرا کنید.
+فایل `SHA256SUMS` را کنار فایل‌های بارگیری‌شده ذخیره کنید و فرمان زیر را
+همان‌جا اجرا کنید.
 [فایل‌های نسخهٔ ۰٫۶٫۰](https://github.com/saeedt20/Roozlet/releases/tag/v0.6.0)
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 ### ارتقا

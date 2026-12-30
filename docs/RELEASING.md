@@ -64,8 +64,9 @@ The installer is not code-signed.
 CI runs Cargo formatting, Clippy, logic/data tests, an Xvfb GTK smoke test with a
 private D-Bus session and a package build. The release-preparation workflow runs
 for version tags and manual dispatch. It uploads build artifacts with read-only
-repository permissions. Publish a new tag and attach the package, source archive
-and `SHA256SUMS` only with owner authorization.
+repository permissions. The workflows do not build the Windows installer. Publish
+a new tag and attach the package, Windows installer, source archive and
+`SHA256SUMS` only with owner authorization.
 
 Original application code and documentation use Saeed Taheri's MIT license.
 Dependency notices ship with the package. Retrieve the original University
