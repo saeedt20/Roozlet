@@ -492,6 +492,8 @@ pub fn edit(app: &Rc<App>, day: NaiveDate, id: Option<&str>) {
     }
 
     let weak = Rc::downgrade(app);
+    // Escape and the X button arrive as a response. Without this, GTK then closes the dialog anyway.
+    dialog.connect_delete_event(|_, _| gtk::glib::Propagation::Stop);
     dialog.connect_response(move |dialog, response| {
         let Some(app) = weak.upgrade() else {
             return;

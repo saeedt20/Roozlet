@@ -762,6 +762,13 @@ mod tests {
             .find(|entry| entry.max_length() == 200)
             .unwrap();
         title.set_text("Synthetic Roozlet note");
+        // Escape and the window's X button keep changes too.
+        let discard = editor
+            .widget_for_response(gtk::ResponseType::Reject)
+            .unwrap();
+        editor.close();
+        iterate_until(|| discard.is_visible());
+        assert!(editor.is_visible());
         editor.response(gtk::ResponseType::Cancel);
         assert!(editor.is_visible());
         editor.response(gtk::ResponseType::Accept);

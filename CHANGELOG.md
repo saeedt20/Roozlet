@@ -9,6 +9,7 @@
 - Choose seasons from landscapes and colors from swatches, and drag the card into place on a picture of the screen.
 - Keep arrow, Home, End and Page keys inside the month picker instead of closing it.
 - Keep accent-colored text readable with every season, theme and named color.
+- Keep an unsaved entry when Escape or the window's X button is pressed, and offer Discard, as Cancel already did.
 - Show the menu button's icon in narrow windows, and Discard in the entry editor only when there are changes to lose.
 
 ## 0.5.3 — 2026-12-02

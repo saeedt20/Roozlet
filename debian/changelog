@@ -4,6 +4,7 @@ rooz (0.6.0-1) unstable; urgency=medium
   * Rebuild Settings around the live card in a shorter window.
   * Keep keyboard navigation inside the month picker.
   * Keep accent-colored text readable with every season and theme.
+  * Keep unsaved entries when Escape or the X button is pressed.
 
  -- Saeed Taheri <132300919+saeedt20@users.noreply.github.com>  Wed, 30 Dec 2026 00:00:00 +0000
 

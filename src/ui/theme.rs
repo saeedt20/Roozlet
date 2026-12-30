@@ -284,7 +284,7 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} .dot, {selector} .marks .dot {{ font-size: {dot}px; color: {accent_text}; }}
 {selector} .day.public-holiday {{ background-color: alpha({holiday}, .11); }}
 {selector} .day.public-holiday:hover {{ background-color: alpha({holiday}, .20); }}
-{selector} .day.selected {{ background-color: {accent}; }}
+{selector} .day.selected, {selector} .day.selected:hover {{ background-color: {accent}; }}
 {selector} .today {{ border: 2px solid {accent_text}; }}
 {selector} .today.selected {{ box-shadow: inset 0 0 0 2px {bg}; }}
 {selector} .holiday, {selector} .friday, {selector} .day .holiday {{ color: {holiday}; }}
