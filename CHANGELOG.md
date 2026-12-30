@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 — 2026-12-30
+
+- Show the selected day as a calendar leaf beside the month, with its season's landscape, dates, occasions and notes.
+- Give every month six rows and explain the marks in a legend.
+- Remove the boxes from the desktop card and enlarge its Shamsi day.
+- Rebuild Settings around the live card, in a shorter window that needs no scrolling at the normal text size.
+- Choose seasons from landscapes and colors from swatches, and drag the card into place on a picture of the screen.
+- Keep arrow, Home, End and Page keys inside the month picker instead of closing it.
+- Keep accent-colored text readable with every season, theme and named color.
+- Show the menu button's icon in narrow windows, and Discard in the entry editor only when there are changes to lose.
+
 ## 0.5.3 — 2026-12-02
 
 - Mirror the native window buttons, menus, dialogs and numeric Settings controls in Persian.
