@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Correct the spelling and spacing of 121 Persian occasion titles, such as «میلادی» and «سالروز».
+- Use the Windows title bar on Windows, in the color of the season, with its shadow, snap layouts and window effects.
+- Draw switches, sliders, text fields, tabs and menus in the Windows 11 style on Windows.
+- Slide to another month, fade to another day and slide between Settings tabs.
+- Let the landscape fill the day leaf, and show the days around each month.
+- Keep the sidebar's icons in narrow windows instead of a menu.
+- Open the month picker again right after Escape, and on short screens where the title was scrolled away.
+
 ## 0.6.0 — 2026-12-30
 
 - Run on 64-bit Windows 10 and 11, with an installer that needs no administrator rights.

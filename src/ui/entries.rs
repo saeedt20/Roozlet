@@ -144,7 +144,8 @@ pub fn render_day(app: &Rc<App>, root: &gtk::Box, date: NaiveDate) {
     let control = button(
         loc.t("new_entry"),
         "",
-        action(app, move |app| edit(app, date, None)),
+        // The day before can still be fading out here.
+        action(app, |app| edit(app, app.selected.get(), None)),
     );
     style(&control, "bordered");
     control.set_sensitive(app.personal.borrow().is_some());

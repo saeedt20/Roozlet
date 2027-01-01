@@ -1,8 +1,8 @@
 use chrono::{Datelike, Duration, NaiveDate, TimeZone, Utc, Weekday};
 use rooz::{
     calendar::{
-        civil_day, gregorian, jalali, month_cells, month_length, resolve_wall, shift_month,
-        MAX_YEAR, MIN_YEAR,
+        civil_day, gregorian, jalali, month_cells, month_length, month_page, resolve_wall,
+        shift_month, MAX_YEAR, MIN_YEAR,
     },
     config::Config,
     events::Repository,
@@ -138,6 +138,26 @@ fn month_grid_is_saturday_first_with_five_and_six_rows() {
     }
     assert_eq!(starts.len(), 7);
     assert_eq!(rows, HashSet::from([5, 6]));
+}
+
+#[test]
+fn month_page_fills_six_weeks_with_the_days_around_a_month() {
+    for year in [1350, 1403, 1405, 1450] {
+        for month in 1..=12 {
+            let page = month_page(year, month);
+            // Days outside the supported years stay empty.
+            let edge = (year, month) == (1350, 1) || (year, month) == (1450, 12);
+            assert!(page.len() == 42 || edge && page.len() > 28);
+            for cell in month_cells(year, month) {
+                assert!(page.contains(&cell));
+            }
+            for pair in page.windows(2) {
+                assert_eq!(pair[1].date - pair[0].date, chrono::Duration::days(1));
+                let places = [pair[0], pair[1]].map(|cell| cell.row * 7 + cell.column);
+                assert_eq!(places[1], places[0] + 1);
+            }
+        }
+    }
 }
 
 #[test]

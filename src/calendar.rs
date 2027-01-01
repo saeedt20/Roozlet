@@ -119,7 +119,7 @@ pub fn shift_month(year: i32, month: u32, delta: i32) -> Option<(i32, u32)> {
     Some((year, index.rem_euclid(12) as u32 + 1))
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     pub date: NaiveDate,
     pub day: u32,

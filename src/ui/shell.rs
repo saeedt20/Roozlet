@@ -55,7 +55,7 @@ impl View {
 pub const LEAF_WIDTH: i32 = 256;
 /// The part of the leaf with the large day number.
 const LEAF_HEAD: i32 = 172;
-const SETTINGS_HEIGHT: i32 = 448;
+const SETTINGS_HEIGHT: i32 = 452;
 
 /// The month grid with the selected day's leaf beside it, or below it in a narrow window.
 pub struct Spread {
@@ -171,6 +171,11 @@ impl OccasionsPage {
             shown: Cell::new(None),
         }
     }
+}
+
+/// Whether the navigation has room for its names.
+fn is_wide(width: i32) -> bool {
+    width >= px(660)
 }
 
 fn scroll_when(area: &gtk::ScrolledWindow, scrolls: bool) {
@@ -327,6 +332,7 @@ pub struct Shell {
     navigation: gtk::ScrolledWindow,
     /// The names in the navigation, which a narrow window hides.
     names: RefCell<Vec<gtk::Label>>,
+    wide: Cell<bool>,
     stack: gtk::Stack,
     panes: HashMap<&'static str, gtk::Box>,
     month: MonthPage,
@@ -437,6 +443,7 @@ impl Shell {
             sidebar,
             navigation,
             names: RefCell::default(),
+            wide: Cell::new(true),
             stack,
             month: MonthPage::new(&panes["calendar"]),
             occasions: OccasionsPage::new(&panes["occasions"]),
@@ -507,22 +514,28 @@ impl Shell {
     }
 
     /// A narrow window keeps only the icons of the navigation.
-    fn navigate(&self, width: i32) -> bool {
-        let wide = width >= 660;
+    fn navigate(&self) {
+        let wide = is_wide(self.window.size().0);
+        self.wide.set(wide);
         for name in self.names.borrow().iter() {
             name.set_visible(wide);
+            if let Some(content) = name.parent() {
+                content.set_halign(if wide {
+                    gtk::Align::Fill
+                } else {
+                    gtk::Align::Center
+                });
+            }
             if let Some(control) = name.ancestor(gtk::Button::static_type()) {
                 control.set_has_tooltip(!wide);
             }
         }
-        self.sidebar
-            .set_size_request(if wide { px(168) } else { -1 }, -1);
-        wide
+        let width = if wide { px(168) } else { -1 };
+        self.sidebar.set_size_request(width, -1);
     }
 
     /// The width of the leaf, or nothing when both columns do not fit in the window.
     fn leaf_width(&self, app: &App, spread: &Spread, width: i32) -> Option<i32> {
-        self.navigate(width);
         let pane = width - self.navigation.preferred_width().1;
         let scale = app.config.borrow().appearance.text_scale.max(1.) * density();
         let scaled = |value: i32| (f64::from(value) * scale).round() as i32;
@@ -531,22 +544,30 @@ impl Shell {
         (pane >= needed).then(|| (pane * 3 / 10).clamp(scaled(LEAF_WIDTH), scaled(360)))
     }
 
+    /// Fit the page to the window. GTK skips a new size that is set while it allocates, so
+    /// each change waits for that to end.
     fn adapt(&self, app: &Rc<App>, width: i32) {
-        let spread = self.spread.borrow().clone();
-        let Some(spread) = spread else {
-            self.navigate(width);
+        let later = |change: fn(&Shell)| {
+            let app = Rc::downgrade(app);
+            glib::idle_add_local_once(move || {
+                if let Some(app) = app.upgrade() {
+                    change(&app.shell);
+                }
+            });
+        };
+        if is_wide(width) != self.wide.get() {
+            // The new navigation leaves another width for the page, which comes back here.
+            later(Self::navigate);
+            return;
+        }
+        let Some(spread) = self.spread.borrow().clone() else {
             return;
         };
         let leaf_width = self.leaf_width(app, &spread, width);
         if self.leaf_width.replace(leaf_width) != leaf_width {
-            // Changing the layout while GTK allocates it would skip the new size.
-            let app = Rc::downgrade(app);
-            glib::idle_add_local_once(move || {
-                if let Some(app) = app.upgrade() {
-                    let spread = app.shell.spread.borrow().clone();
-                    if let Some(spread) = spread {
-                        spread.arrange(app.shell.leaf_width.get());
-                    }
+            later(|shell| {
+                if let Some(spread) = shell.spread.borrow().as_ref() {
+                    spread.arrange(shell.leaf_width.get());
                 }
             });
         }
@@ -575,7 +596,7 @@ impl Shell {
             self.shrink(app);
         }
         self.window.show_all();
-        self.navigate(self.window.size().0);
+        self.navigate();
         self.window.present();
         if view == View::Search {
             self.search_entry.grab_focus();
@@ -681,7 +702,7 @@ impl Shell {
         }
         self.names.replace(names);
         self.sidebar.show_all();
-        self.navigate(self.window.size().0);
+        self.navigate();
         if focused {
             if let Some(control) = selected {
                 control.grab_focus();
@@ -1122,13 +1143,19 @@ impl Shell {
     }
 
     fn dismiss_picker(&self) {
-        if let Some(picker) = self.year_picker.borrow_mut().take() {
+        let picker = self.year_picker.take();
+        if let Some(picker) = picker {
             picker.popdown();
         }
     }
 
     fn open_picker(&self, app: &Rc<App>, anchor: &gtk::Button) {
         self.dismiss_picker();
+        // GTK hides a popover while the page is scrolled past the button it belongs to.
+        let area = anchor.ancestor(gtk::ScrolledWindow::static_type());
+        if let Some(area) = area.and_downcast::<gtk::ScrolledWindow>() {
+            area.vadjustment().set_value(0.);
+        }
         let selected = jalali(app.selected.get()).unwrap();
         let popover = gtk::Popover::new(Some(anchor));
         let content = vertical(8);
@@ -1137,6 +1164,16 @@ impl Shell {
         popover.add(&content);
         self.year_picker.replace(Some(popover.clone()));
         let month = fill_picker(app, &content, selected.year, 0);
+        // It stays visible while it fades out, but the shortcuts work again at once.
+        let weak = Rc::downgrade(app);
+        popover.connect_closed(move |popover| {
+            if let Some(app) = weak.upgrade() {
+                let mut picker = app.shell.year_picker.borrow_mut();
+                if picker.as_ref() == Some(popover) {
+                    picker.take();
+                }
+            }
+        });
         popover.show_all();
         popover.popup();
         // The popover chooses its own focus while opening, so select the month afterward.
@@ -1154,11 +1191,7 @@ impl Shell {
             }
             return glib::Propagation::Stop;
         }
-        let picking = self
-            .year_picker
-            .borrow()
-            .as_ref()
-            .is_some_and(WidgetExt::is_visible);
+        let picking = self.year_picker.borrow().is_some();
         if val == key::Escape {
             if picking {
                 self.dismiss_picker();
