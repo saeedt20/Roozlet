@@ -129,7 +129,7 @@ save("4-toggled", grab())
 watch("tab", lambda: click(left + 484, top + 65))
 time.sleep(0.5)
 save("5-desktop-settings", grab())
-run("--calendar", 1.5)
+run("--calendar", 4)
 key(0x24)  # Home
 time.sleep(0.6)
 save("6-first-day", grab())
@@ -151,11 +151,35 @@ key(0x1B)
 time.sleep(0.8)
 card = window("\u0648\u06cc\u062c\u062a")[1]
 print("card", card)
-click((card[0] + card[2]) / 2, card[1] + 60, 8)
-time.sleep(1)
-save("9-card-menu", grab())
+x, y = (card[0] + card[2]) / 2, card[1] + 60
+
+
+def front():
+    text = ctypes.create_unicode_buffer(200)
+    handle = ctypes.c_void_p(user.GetForegroundWindow())
+    user.GetWindowTextW(handle, text, 200)
+    kind = ctypes.create_unicode_buffer(200)
+    user.GetClassNameW(handle, kind, 200)
+    return handle.value, text.value, kind.value
+
+
+user.WindowFromPoint.restype = ctypes.c_void_p
+for name in ("a", "b"):
+    print("front before", front(), "under", user.WindowFromPoint(wintypes.POINT(int(x), int(y))), window("\u0648\u06cc\u062c\u062a")[0])
+    user.SetCursorPos(int(x) + 5, int(y))
+    time.sleep(0.5)
+    watch(f"menu-{name}", lambda: click(x, y, 8), 1.5)
+    print("front after", front())
+    save(f"9-card-menu-{name}", grab())
+    key(0x1B)
+    time.sleep(0.5)
+click(x, y)
+click(x, y)
+time.sleep(2)
+print("front after double click", front())
+save("9-opened", grab())
 subprocess.run(["taskkill", "/f", "/im", "rooz.exe"])
-settings = Path(os.environ["LOCALAPPDATA"]) / "rooz/config.json"
+settings = Path(os.environ["APPDATA"]) / "rooz/config.json"
 print(settings, settings.exists())
 settings.write_text('{"language":"en","digits":"latin","appearance":{"theme":"light","season":"summer"}}')
 run("--calendar", 6)

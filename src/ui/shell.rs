@@ -344,6 +344,7 @@ pub struct Shell {
     chrome: Cell<Option<(bool, View)>>,
     cells: RefCell<HashMap<NaiveDate, gtk::Button>>,
     year_picker: RefCell<Option<gtk::Popover>>,
+    click: RefCell<Option<gtk::GestureMultiPress>>,
     picker_anchor: RefCell<Option<gtk::Button>>,
     spread: RefCell<Option<Rc<Spread>>>,
     leaf_width: Cell<Option<i32>>,
@@ -454,6 +455,7 @@ impl Shell {
             chrome: Cell::new(None),
             cells: RefCell::new(HashMap::new()),
             year_picker: RefCell::new(None),
+            click: RefCell::new(None),
             picker_anchor: RefCell::new(None),
             spread: RefCell::new(None),
             leaf_width: Cell::new(Some(LEAF_WIDTH)),
@@ -499,6 +501,15 @@ impl Shell {
             weak.upgrade()
                 .map_or(glib::Propagation::Proceed, |app| app.shell.key(&app, event))
         });
+        // Show the focus ring for the keyboard only. GTK keeps it after a click.
+        let click = gtk::GestureMultiPress::new(&self.window);
+        click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        click.connect_pressed(|click, _, _, _| {
+            if let Some(window) = click.widget().and_downcast::<gtk::Window>() {
+                window.set_focus_visible(false);
+            }
+        });
+        self.click.replace(Some(click));
         let query = action(app, |app| app.shell.render_search(app));
         self.search_entry.connect_search_changed(move |_| query());
         let query = action(app, |app| app.shell.render_search(app));
@@ -796,11 +807,11 @@ impl Shell {
         let body = vertical(12);
         style(&body, "leaf-body");
         self.render_details(app, &body, day);
+        // The details sit at the bottom and let the landscape use the rest of the leaf.
+        body.set_valign(gtk::Align::End);
         let details = scroll(&body);
-        details.set_propagate_natural_height(true);
-        details.set_min_content_height(px(120));
         scroll_when(&details, self.leaf_width.get().is_some());
-        leaf.pack_end(&details, false, true, 0);
+        leaf.pack_start(&details, true, true, 0);
         self.month.details.replace(Some(details));
         swap(&self.month.leaves, &leaf, effect);
     }

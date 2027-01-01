@@ -323,7 +323,8 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} .accent {{ color: {accent_text}; }}
 
 {selector} .leaf {{ border: 1px solid {line}; border-radius: {corner}px; }}
-{selector} .leaf-body {{ background: {panel}; border-radius: 0 0 {body_corner}px {body_corner}px; padding: 14px; }}
+{selector} .leaf-body, {selector} .leaf scrollbar {{ background: {panel}; border-radius: 0 0 {body_corner}px {body_corner}px; }}
+{selector} .leaf-body {{ padding: 14px; }}
 {selector} .leaf-day {{ margin: -4px 0 -18px; font-size: {numeral}px; font-weight: 600; color: {accent_text}; }}
 {selector} .leaf-date {{ font-size: {title}px; font-weight: 600; }}
 {selector} .scenic label {{ color: #FFFFFF; }}
