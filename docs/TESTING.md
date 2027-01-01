@@ -1,6 +1,6 @@
 # Validation record
 
-## Unreleased — 1 January 2027
+## 0.7.0 — 1 January 2027
 
 - The installer was built by GitHub Actions and used on a real Windows system: Windows
   Server 2025, build 26100, which has the look of Windows 11. The calendar, Settings, month

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — 2027-01-01
 
 - Correct the spelling and spacing of 121 Persian occasion titles, such as «میلادی» and «بیماری‌های».
 - Reword several Persian texts of the app, and no longer say "today" for other days without occasions.
