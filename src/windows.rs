@@ -27,7 +27,10 @@ use windows_sys::{
                 RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ,
                 RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
             },
-            Threading::{CreateMutexW, OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
+            Threading::{
+                CreateMutexW, GetCurrentProcessId, OpenProcess, WaitForSingleObject,
+                PROCESS_SYNCHRONIZE,
+            },
         },
         UI::{
             Accessibility::{SetWinEventHook, HWINEVENTHOOK},
@@ -162,9 +165,17 @@ pub fn activate_menu(menu: &gtk::Menu) {
     let Some(window) = menu.toplevel().and_then(|top| top.window()) else {
         return;
     };
-    let front = handle(&window);
+    let mut front = handle(&window);
     unsafe {
-        SetForegroundWindow(front);
+        let active = GetForegroundWindow();
+        let mut process = 0;
+        GetWindowThreadProcessId(active, &mut process);
+        if process == GetCurrentProcessId() {
+            // GTK closes the menu at once when another window of this program loses the focus.
+            front = active;
+        } else {
+            SetForegroundWindow(front);
+        }
         // Forget an earlier press of the key.
         GetAsyncKeyState(VK_ESCAPE.into());
     }

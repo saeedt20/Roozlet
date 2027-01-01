@@ -146,6 +146,14 @@ key(0x4E)
 user.keybd_event(0x11, 0, 2, 0)
 time.sleep(1.5)
 save("8-note", grab())
+place = window("\u0627\u0641\u0632\u0648\u062f\u0646")[1]
+print("dialog", place)
+if place:
+    click((place[0] + place[2]) / 2, place[1] + 168)
+    time.sleep(0.8)
+    save("8-note-choice", grab())
+    key(0x1B)
+    time.sleep(0.5)
 key(0x1B)
 time.sleep(0.8)
 key(0x1B)
@@ -206,9 +214,47 @@ def trace(name, hold):
     time.sleep(0.5)
 
 
+
+
+def state(name):
+    now = popups()
+    print("state", name, "menu open:", any(w[1] == "Temp" and w[5] - w[3] > 300 for w in now[0]), now)
+
+
+def open_menu():
+    user.SetCursorPos(int(x) + 5, int(y))
+    time.sleep(0.3)
+    click(x, y, 8)
+    time.sleep(0.6)
+
+
 trace("quick", 0)
 trace("held", 0.09)
-trace("long", 0.6)
+open_menu()
+state("before Escape")
+key(0x1B)
+time.sleep(0.5)
+state("after Escape")
+open_menu()
+state("before a click on the desktop")
+click(300, 650)
+time.sleep(0.5)
+state("after a click on the desktop")
+open_menu()
+state("from the desktop")
+key(0x28)
+key(0x0D)  # The first item opens the calendar.
+time.sleep(1.5)
+print("front after the first item", front())
+user.SetWindowPos(ctypes.c_void_p(window(CALENDAR)[0]), None, 0, 100, 660, 600, 4)
+time.sleep(0.8)
+print("front with the calendar", front())
+click(900, 200, 8)
+time.sleep(0.6)
+state("beside the calendar")
+save("9-menu-beside", grab())
+key(0x1B)
+time.sleep(0.5)
 click(x, y)
 click(x, y)
 time.sleep(2)

@@ -5,6 +5,7 @@
 - Correct the spelling and spacing of 121 Persian occasion titles, such as «میلادی» and «بیماری‌های».
 - Use the Windows title bar on Windows, in the color of the season, with its shadow, snap layouts and window effects.
 - Draw switches, sliders, text fields, tabs and menus in the Windows 11 style on Windows.
+- Keep the card's right-click menu open on Windows when the card was used just before.
 - Slide to another month, fade to another day and slide between Settings tabs.
 - Let the landscape fill the day leaf, and show the days around each month.
 - Keep the sidebar's icons in narrow windows instead of a menu.
