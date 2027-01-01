@@ -129,7 +129,8 @@ save("4-toggled", grab())
 watch("tab", lambda: click(left + 484, top + 65))
 time.sleep(0.5)
 save("5-desktop-settings", grab())
-run("--calendar", 4)
+key(0x1B)
+time.sleep(1)
 key(0x24)  # Home
 time.sleep(0.6)
 save("6-first-day", grab())
@@ -164,15 +165,50 @@ def front():
 
 
 user.WindowFromPoint.restype = ctypes.c_void_p
-for name in ("a", "b"):
-    print("front before", front(), "under", user.WindowFromPoint(wintypes.POINT(int(x), int(y))), window("\u0648\u06cc\u062c\u062a")[0])
+
+
+def popups():
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def visit(handle, _):
+        kind = ctypes.create_unicode_buffer(200)
+        handle = ctypes.c_void_p(handle)
+        user.GetClassNameW(handle, kind, 200)
+        if kind.value.startswith("gdkWindow") and user.IsWindowVisible(handle):
+            place = wintypes.RECT()
+            user.GetWindowRect(handle, ctypes.byref(place))
+            found.append((handle.value, kind.value[9:], place.left, place.top, place.right, place.bottom))
+        return True
+
+    user.EnumWindows(visit, None)
+    return found, front()[0], user.GetAsyncKeyState(0x1B)
+
+
+def trace(name, hold):
     user.SetCursorPos(int(x) + 5, int(y))
     time.sleep(0.5)
-    watch(f"menu-{name}", lambda: click(x, y, 8), 1.5)
-    print("front after", front())
+    print(name, "before", popups())
+    start, last = time.time(), None
+    user.mouse_event(8, 0, 0, 0, 0)
+    released = False
+    while time.time() - start < 1.2:
+        if not released and time.time() - start >= hold:
+            user.mouse_event(16, 0, 0, 0, 0)
+            released = True
+        now = popups()
+        if now != last:
+            print(name, f"{(time.time() - start) * 1000:.0f} ms", now)
+            last = now
+        time.sleep(0.004)
     save(f"9-card-menu-{name}", grab())
     key(0x1B)
     time.sleep(0.5)
+
+
+trace("quick", 0)
+trace("held", 0.09)
+trace("long", 0.6)
 click(x, y)
 click(x, y)
 time.sleep(2)
