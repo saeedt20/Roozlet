@@ -49,28 +49,42 @@ fn every_official_day_and_lunar_mapping_matches_the_independent_fixture() {
 }
 
 #[test]
-fn official_occasion_titles_use_hijri_era_abbreviations() {
+fn official_occasion_titles_are_spelled_and_spaced_correctly() {
+    // The source PDF stores "لا" as "ال" and drops many spaces. A word with "ال" inside is
+    // therefore a mistake (گالب for گلاب) until someone has read it and added it here.
+    let reviewed = "ابوالفضل ابوالقاسم احوال ارتحال اردهال اشغال تعالی جمال جوادالائمه ذوالقدر \
+        سال سالروز سالمندان ساله صالح صدرالمتألهین طالقانی عالی عبدالعظیم قالیشویان مالیات \
+        نصیرالدین هلال پارالمپیک چهارمحال";
+    let reviewed: HashSet<_> = reviewed.split_whitespace().collect();
     let repo = load_repo();
-    let day = NaiveDate::from_ymd_opt(2026, 5, 23).unwrap();
-    let event = repo
-        .events(day)
-        .iter()
-        .find(|event| event.title.fa.contains("زائران خانه خدا"))
-        .unwrap();
+    for offset in 0..365 {
+        let day = gregorian(1405, 1, 1).unwrap() + Duration::days(offset);
+        for title in repo.events(day).iter().map(|event| &event.title.fa) {
+            for word in title.split(|c: char| !c.is_alphabetic()) {
+                let inside = word.chars().skip(1).collect::<String>().contains("ال");
+                assert!(!inside || reviewed.contains(word), "{word} in {title}");
+            }
+            for mistake in [" ،", " :", "( ", " )", "  ", "هو ش", "هو ق", "ۀ"] {
+                assert!(!title.contains(mistake), "{mistake:?} in {title}");
+            }
+            let letters: Vec<_> = title.chars().collect();
+            for pair in letters.windows(2) {
+                let joined = pair[0].is_alphabetic() && pair[1].is_ascii_digit()
+                    || pair[0].is_ascii_digit() && pair[1].is_alphabetic();
+                assert!(!joined, "{pair:?} in {title}");
+            }
+        }
+    }
     let persian = Locale {
         rtl: true,
         persian_digits: true,
     };
-    let title = persian.event_title(event);
-    assert!(title.contains("۱۳۶۶ ه . ش"));
-    assert!(title.contains("۱۴۰۷ ه . ق"));
-    for offset in 0..365 {
-        let day = gregorian(1405, 1, 1).unwrap() + Duration::days(offset);
-        for event in repo.events(day) {
-            assert!(!event.title.fa.contains("هو ش"), "{}", event.title.fa);
-            assert!(!event.title.fa.contains("هو ق"), "{}", event.title.fa);
-        }
-    }
+    let title =
+        |month, day| persian.event_title(&repo.events(gregorian(1405, month, day).unwrap())[0]);
+    assert_eq!(title(10, 11), "آغاز سال ۲۰۲۷ میلادی");
+    assert!(
+        title(3, 2).contains("(۱۳۶۶ ه\u{200d}.ش و برابر با ۶ ذی\u{200c}الحجه ۱۴۰۷ ه\u{200d}.ق)")
+    );
 }
 
 #[test]

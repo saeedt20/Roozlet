@@ -1,10 +1,13 @@
 use super::{
-    accessible, action, button, card::menu_item, clear, density, entries, heading, horizontal,
-    preferences, px, scroll, style, tabs, text, theme, vertical, wrapped,
+    accessible, action, button, card::menu_item, clear, density, dress, entries, heading,
+    horizontal, mark, preferences, px, scroll, style, swap, swapper, tabs, text, theme, vertical,
+    wrapped,
 };
 use crate::{
     app::App,
-    calendar::{gregorian, jalali, month_cells, month_length, shift_month, MAX_YEAR, MIN_YEAR},
+    calendar::{
+        gregorian, jalali, month_cells, month_length, month_page, shift_month, MAX_YEAR, MIN_YEAR,
+    },
     events::Event,
     locale::{CalendarKind, Locale},
     search::{self, DateMode},
@@ -50,6 +53,8 @@ impl View {
 }
 
 pub const LEAF_WIDTH: i32 = 256;
+/// The part of the leaf with the large day number.
+const LEAF_HEAD: i32 = 172;
 const SETTINGS_HEIGHT: i32 = 448;
 
 /// The month grid with the selected day's leaf beside it, or below it in a narrow window.
@@ -89,15 +94,244 @@ impl Spread {
     }
 }
 
+/// The calendar page. Its stacks stay in place, so a new month slides in and a new day fades in.
+struct MonthPage {
+    header: gtk::Box,
+    weekdays: gtk::Box,
+    grids: gtk::Stack,
+    legend: gtk::Box,
+    leaves: gtk::Stack,
+    /// The scrolling part of the current leaf.
+    details: Rc<RefCell<Option<gtk::ScrolledWindow>>>,
+    spread: Rc<Spread>,
+    shown: Cell<Option<(i32, u32)>>,
+}
+
+impl MonthPage {
+    fn new(root: &gtk::Box) -> Self {
+        let [header, weekdays] = [0, 0].map(horizontal);
+        let grids = swapper(240);
+        let legend = horizontal(16);
+        legend.set_halign(gtk::Align::Start);
+        legend.set_margin_start(px(9));
+        let month = vertical(8);
+        for (child, grows) in [
+            (header.upcast_ref::<gtk::Widget>(), false),
+            (weekdays.upcast_ref(), false),
+            (grids.upcast_ref(), true),
+            (legend.upcast_ref(), false),
+        ] {
+            month.pack_start(child, grows, grows, 0);
+        }
+        let leaves = swapper(180);
+        leaves.set_vhomogeneous(false);
+        let leaf = vertical(0);
+        leaf.pack_start(&leaves, true, true, 0);
+        let page = horizontal(16);
+        page.pack_start(&month, true, true, 0);
+        page.pack_start(&leaf, false, false, 0);
+        root.pack_start(&page, true, true, 0);
+        let details: Rc<RefCell<Option<gtk::ScrolledWindow>>> = Rc::default();
+        let scrolling = details.clone();
+        let spread = Spread::new(page, month, leaf, move |wide| {
+            if let Some(details) = scrolling.borrow().as_ref() {
+                scroll_when(details, wide);
+            }
+        });
+        Self {
+            header,
+            weekdays,
+            grids,
+            legend,
+            leaves,
+            details,
+            spread: Rc::new(spread),
+            shown: Cell::new(None),
+        }
+    }
+}
+
+/// The month's list of occasions, which slides like the calendar.
+struct OccasionsPage {
+    header: gtk::Box,
+    lists: gtk::Stack,
+    shown: Cell<Option<(i32, u32)>>,
+}
+
+impl OccasionsPage {
+    fn new(root: &gtk::Box) -> Self {
+        let header = horizontal(0);
+        root.pack_start(&header, false, false, 0);
+        let lists = swapper(240);
+        lists.set_vhomogeneous(false);
+        root.pack_start(&lists, false, false, 0);
+        Self {
+            header,
+            lists,
+            shown: Cell::new(None),
+        }
+    }
+}
+
+fn scroll_when(area: &gtk::ScrolledWindow, scrolls: bool) {
+    let policy = if scrolls {
+        gtk::PolicyType::Automatic
+    } else {
+        gtk::PolicyType::Never
+    };
+    area.set_policy(gtk::PolicyType::Never, policy);
+}
+
+struct MonthHeader {
+    root: gtk::Box,
+    loc: Locale,
+    /// Opens the month picker.
+    button: gtk::Button,
+    title: gtk::Label,
+    range: gtk::Label,
+    steps: [gtk::Button; 2],
+}
+
+impl MonthHeader {
+    fn new(app: &Rc<App>, loc: Locale) -> Self {
+        let root = horizontal(8);
+        let title = text("", "", loc);
+        let button = gtk::Button::new();
+        let content = horizontal(6);
+        content.pack_start(&title, false, false, 0);
+        content.pack_start(&theme::icon("pan-down-symbolic"), false, false, 0);
+        button.add(&content);
+        button.set_halign(gtk::Align::Start);
+        style(&button, "month-title");
+        button.set_tooltip_text(Some(loc.t("choose_month")));
+        let weak = Rc::downgrade(app);
+        button.connect_clicked(move |anchor| {
+            if let Some(app) = weak.upgrade() {
+                app.shell.open_picker(&app, anchor);
+            }
+        });
+        let range = text("", "muted", loc);
+        range.set_ellipsize(pango::EllipsizeMode::End);
+        range.set_margin_start(px(9));
+        let titles = vertical(0);
+        titles.pack_start(&button, false, false, 0);
+        titles.pack_start(&range, false, false, 0);
+        root.pack_start(&titles, true, true, 0);
+
+        let actions = horizontal(4);
+        actions.set_valign(gtk::Align::Center);
+        let today = super::button(
+            loc.t("today"),
+            loc.t("today_help"),
+            action(app, |app| app.shell.go_today(app)),
+        );
+        style(&today, "bordered");
+        let weak = Rc::downgrade(app);
+        today.connect_button_press_event(move |anchor, event| {
+            if event.button() == 3 {
+                if let Some(app) = weak.upgrade() {
+                    app.shell.open_picker(&app, anchor);
+                }
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        actions.pack_start(&today, false, false, 0);
+        let steps = [
+            (-1, "previous_month", "go-previous-symbolic"),
+            (1, "next_month", "go-next-symbolic"),
+        ]
+        .map(|(delta, key, icon)| {
+            let move_month = action(app, move |app| app.shell.move_month(app, delta));
+            let step = super::button("", loc.t(key), move_month);
+            step.add(&theme::icon(icon));
+            style(&step, "step");
+            actions.pack_start(&step, false, false, 0);
+            step
+        });
+        root.pack_end(&actions, false, false, 0);
+        root.show_all();
+        Self {
+            root,
+            loc,
+            button,
+            title,
+            range,
+            steps,
+        }
+    }
+
+    fn update(&self, (year, month): (i32, u32)) {
+        let loc = self.loc;
+        let name = &loc.months(CalendarKind::Shamsi)[month as usize - 1];
+        let title = loc.number(format!("{name} {year}"));
+        self.title.set_text(&title);
+        accessible(
+            &self.button,
+            &format!("{title} · {}", loc.t("choose_month")),
+        );
+        let first = gregorian(year, month, 1).unwrap();
+        let last = gregorian(year, month, month_length(year, month).unwrap()).unwrap();
+        let months = loc.months(CalendarKind::Gregorian);
+        let first_month = &months[first.month0() as usize];
+        let last_month = &months[last.month0() as usize];
+        let range = if first.year() != last.year() {
+            format!(
+                "{first_month} {} – {last_month} {}",
+                first.year(),
+                last.year()
+            )
+        } else if first.month() != last.month() {
+            format!("{first_month} – {last_month} {}", first.year())
+        } else {
+            format!("{first_month} {}", first.year())
+        };
+        self.range.set_text(&loc.number(range));
+        for (step, delta) in self.steps.iter().zip([-1, 1]) {
+            step.set_sensitive(shift_month(year, month, delta).is_some());
+        }
+    }
+}
+
+fn weekday_names(loc: Locale) -> gtk::Grid {
+    let names = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .column_spacing(px(4))
+        .build();
+    for (column, weekday) in (0..).zip([
+        Weekday::Sat,
+        Weekday::Sun,
+        Weekday::Mon,
+        Weekday::Tue,
+        Weekday::Wed,
+        Weekday::Thu,
+        Weekday::Fri,
+    ]) {
+        let label = text(loc.weekday(weekday, true), "weekday", loc);
+        if weekday == Weekday::Fri {
+            style(&label, "friday");
+        }
+        label.set_xalign(0.5);
+        label.set_ellipsize(pango::EllipsizeMode::End);
+        label.set_tooltip_text(Some(loc.weekday(weekday, false)));
+        names.attach(&label, column, 0, 1, 1);
+    }
+    names.show_all();
+    names
+}
+
 pub struct Shell {
     pub window: gtk::ApplicationWindow,
     layout: gtk::Box,
     sidebar: gtk::Box,
     navigation: gtk::ScrolledWindow,
-    menu: gtk::MenuButton,
-    search_button: gtk::Button,
+    /// The names in the navigation, which a narrow window hides.
+    names: RefCell<Vec<gtk::Label>>,
     stack: gtk::Stack,
     panes: HashMap<&'static str, gtk::Box>,
+    month: MonthPage,
+    occasions: OccasionsPage,
+    headers: RefCell<HashMap<&'static str, MonthHeader>>,
     active: Cell<View>,
     /// The window height to return to after Settings.
     tall: Cell<Option<i32>>,
@@ -139,40 +373,32 @@ impl Shell {
         #[cfg(windows)]
         window.set_position(gtk::WindowPosition::Center);
         window.set_icon_name(Some("rooz"));
-        style(&window, "rooz");
+        dress(&window);
         style(&window, "calendar-theme");
-        let header = gtk::HeaderBar::new();
-        header.set_title(Some("Roozlet"));
-        header.set_show_close_button(true);
-        window.set_titlebar(Some(&header));
-        let menu = gtk::MenuButton::new();
-        let menu_icon = theme::icon("open-menu-symbolic");
-        menu_icon.show();
-        menu.add(&menu_icon);
-        menu.set_no_show_all(true);
-        header.pack_start(&menu);
-        let search_button = gtk::Button::new();
-        search_button.add(&theme::icon("system-search-symbolic"));
-        header.pack_end(&search_button);
+        // On Windows the system draws the title bar, with its own buttons, shadow and effects.
+        #[cfg(unix)]
+        {
+            let header = gtk::HeaderBar::new();
+            header.set_show_close_button(true);
+            window.set_titlebar(Some(&header));
+        }
 
         let layout = horizontal(0);
         let sidebar = vertical(4);
-        sidebar.set_size_request(px(158), -1);
         style(&sidebar, "sidebar");
         let navigation = scroll(&sidebar);
-        navigation.set_no_show_all(true);
         layout.pack_start(&navigation, false, false, 0);
         let stack = gtk::Stack::new();
         stack.set_hhomogeneous(false);
         stack.set_vhomogeneous(false);
-        stack.set_transition_duration(140);
+        stack.set_transition_duration(200);
         layout.pack_start(&stack, true, true, 0);
         window.add(&layout);
 
         let mut panes = HashMap::new();
         for view in View::ALL {
             let box_ = vertical(12);
-            box_.set_border_width(px(14) as u32);
+            box_.set_border_width(px(16) as u32);
             let page = scroll(&box_);
             // GTK can only select a visible stack child, even before the shell maps.
             page.show();
@@ -210,9 +436,11 @@ impl Shell {
             layout,
             sidebar,
             navigation,
-            menu,
-            search_button,
+            names: RefCell::default(),
             stack,
+            month: MonthPage::new(&panes["calendar"]),
+            occasions: OccasionsPage::new(&panes["occasions"]),
+            headers: RefCell::default(),
             panes,
             active: Cell::new(View::Calendar),
             tall: Cell::new(None),
@@ -241,8 +469,6 @@ impl Shell {
             window.hide();
             glib::Propagation::Stop
         });
-        let search = action(app, |app| app.show(View::Search));
-        self.search_button.connect_clicked(move |_| search());
         let weak = Rc::downgrade(app);
         self.layout.connect_size_allocate(move |_, alloc| {
             if let Some(app) = weak.upgrade() {
@@ -280,19 +506,24 @@ impl Shell {
         self.search_entry.connect_activate(move |_| first());
     }
 
-    /// A narrow window moves the navigation to a menu.
+    /// A narrow window keeps only the icons of the navigation.
     fn navigate(&self, width: i32) -> bool {
         let wide = width >= 660;
-        self.navigation.set_visible(wide);
-        self.menu.set_visible(!wide);
+        for name in self.names.borrow().iter() {
+            name.set_visible(wide);
+            if let Some(control) = name.ancestor(gtk::Button::static_type()) {
+                control.set_has_tooltip(!wide);
+            }
+        }
+        self.sidebar
+            .set_size_request(if wide { px(168) } else { -1 }, -1);
         wide
     }
 
     /// The width of the leaf, or nothing when both columns do not fit in the window.
     fn leaf_width(&self, app: &App, spread: &Spread, width: i32) -> Option<i32> {
-        let wide = self.navigate(width);
-        let navigation = self.navigation.preferred_width().1;
-        let pane = width - if wide { navigation } else { 0 };
+        self.navigate(width);
+        let pane = width - self.navigation.preferred_width().1;
         let scale = app.config.borrow().appearance.text_scale.max(1.) * density();
         let scaled = |value: i32| (f64::from(value) * scale).round() as i32;
         // Stack the leaf before the two columns stop the window from getting narrower.
@@ -328,8 +559,10 @@ impl Shell {
     pub fn show(&self, app: &Rc<App>, view: View) {
         let previous = self.active.replace(view);
         app.apply_theme();
-        self.stack
-            .set_transition_type(theme::control_transition(&app.config.borrow()));
+        self.stack.set_transition_type(theme::effect(
+            &app.config.borrow(),
+            gtk::StackTransitionType::Crossfade,
+        ));
         if previous != view {
             self.dismiss_picker();
         }
@@ -383,7 +616,8 @@ impl Shell {
             self.render_navigation(app);
         }
         match view {
-            View::Calendar | View::Occasions => self.render_month(app, view),
+            View::Calendar => self.render_month(app),
+            View::Occasions => self.render_occasions(app),
             View::Search => self.render_search(app),
             View::Personal => entries::render(app, self.pane(view)),
             View::Settings => {
@@ -411,16 +645,12 @@ impl Shell {
         let brand = if loc.rtl { "روزلت" } else { "Roozlet" };
         self.window
             .set_title(&format!("{brand} · {}", loc.t(current.id())));
-        accessible(&self.search_button, loc.t("search"));
-        self.search_button.set_tooltip_text(Some(loc.t("search")));
-        self.menu.set_tooltip_text(Some(loc.t("open")));
         let focused = self
             .window
             .focused_widget()
             .is_some_and(|widget| widget.is_ancestor(&self.sidebar));
         clear(&self.sidebar);
-        let menu = gtk::Menu::new();
-        style(&menu, "rooz");
+        let mut names = Vec::new();
         let mut selected = None;
         for (view, icon) in View::ALL.into_iter().zip([
             "x-office-calendar-symbolic",
@@ -432,9 +662,13 @@ impl Shell {
         ]) {
             let label = loc.t(view.id());
             let control = button("", label, action(app, move |app| app.show(view)));
-            let child = horizontal(9);
+            let child = horizontal(12);
             child.pack_start(&theme::icon(icon), false, false, 0);
-            child.pack_start(&text(label, "", loc), true, true, 0);
+            let name = text(label, "", loc);
+            name.show();
+            name.set_no_show_all(true);
+            child.pack_start(&name, true, true, 0);
+            names.push(name);
             control.add(&child);
             if current == view {
                 style(&control, "selected");
@@ -444,11 +678,10 @@ impl Shell {
                 self.sidebar.pack_start(&vertical(0), true, true, 0);
             }
             self.sidebar.pack_start(&control, false, false, 0);
-            menu.append(&menu_item(label, action(app, move |app| app.show(view))));
         }
-        menu.show_all();
-        self.menu.set_popup(Some(&menu));
+        self.names.replace(names);
         self.sidebar.show_all();
+        self.navigate(self.window.size().0);
         if focused {
             if let Some(control) = selected {
                 control.grab_focus();
@@ -456,44 +689,99 @@ impl Shell {
         }
     }
 
-    fn render_month(&self, app: &Rc<App>, view: View) {
-        let root = self.pane(view);
-        clear(root);
-        self.cells.borrow_mut().clear();
-        self.spread.replace(None);
-        let selected = app.selected.get();
-        let solar = jalali(selected).unwrap();
+    fn render_month(&self, app: &Rc<App>) {
+        let page = &self.month;
         let loc = app.locale();
-        let header = self.month_header(app, loc, solar.year, solar.month);
-        if view == View::Occasions {
-            root.pack_start(&header, false, false, 0);
-            self.render_occasions(app, root, solar.year, solar.month);
-            return;
+        let solar = jalali(app.selected.get()).unwrap();
+        let month = (solar.year, solar.month);
+        self.month_header(app, View::Calendar, &page.header, month);
+        clear(&page.weekdays);
+        page.weekdays.pack_start(&weekday_names(loc), true, true, 0);
+        clear(&page.legend);
+        for (kind, key) in [
+            ("", "occasions"),
+            ("off", "holiday"),
+            ("note", "personal_result"),
+        ] {
+            let pair = horizontal(6);
+            pair.pack_start(&mark(kind), false, false, 0);
+            pair.pack_start(&text(loc.t(key), "muted", loc), false, false, 0);
+            page.legend.pack_start(&pair, false, false, 0);
         }
-        let month = vertical(8);
-        month.pack_start(&header, false, false, 0);
-        self.render_grid(app, &month, solar.year, solar.month);
+        page.legend.show_all();
 
-        let page = horizontal(16);
-        page.pack_start(&month, true, true, 0);
+        let grid = self.grid(app, month);
+        let effect = self.turn(app, &page.shown, month);
+        swap(&page.grids, &grid, effect);
+        let fade = if effect == gtk::StackTransitionType::None {
+            effect
+        } else {
+            gtk::StackTransitionType::Crossfade
+        };
+        self.render_leaf(app, fade);
+        self.set_spread(page.spread.clone());
+    }
+
+    /// A new month comes in from the side it is on. GTK mirrors this in Persian.
+    fn turn(
+        &self,
+        app: &App,
+        shown: &Cell<Option<(i32, u32)>>,
+        month: (i32, u32),
+    ) -> gtk::StackTransitionType {
+        let effect = match shown.replace(Some(month)) {
+            Some(before) if before < month => gtk::StackTransitionType::SlideLeft,
+            Some(before) if before > month => gtk::StackTransitionType::SlideRight,
+            _ => gtk::StackTransitionType::None,
+        };
+        // The whole page is already fading in after a change of view.
+        if self.stack.is_transition_running() {
+            return gtk::StackTransitionType::None;
+        }
+        theme::effect(&app.config.borrow(), effect)
+    }
+
+    /// Move the selection inside the month on the page, which needs no new grid.
+    pub fn select(&self, app: &Rc<App>, before: NaiveDate, day: NaiveDate) -> bool {
+        let month = jalali(day).map(|solar| (solar.year, solar.month));
+        if self.active() != View::Calendar
+            || !self.window.is_visible()
+            || self.month.shown.get() != month
+        {
+            return false;
+        }
+        self.dismiss_picker();
+        if before != day {
+            let cells = self.cells.borrow();
+            if let Some(cell) = cells.get(&before) {
+                cell.style_context().remove_class("selected");
+            }
+            if let Some(cell) = cells.get(&day) {
+                style(cell, "selected");
+            }
+            let fade = theme::effect(&app.config.borrow(), gtk::StackTransitionType::Crossfade);
+            self.render_leaf(app, fade);
+        }
+        self.window.present();
+        true
+    }
+
+    fn render_leaf(&self, app: &Rc<App>, effect: gtk::StackTransitionType) {
+        let day = app.selected.get();
         let leaf = vertical(0);
         style(&leaf, "leaf");
-        leaf.pack_start(&self.leaf_scene(app, selected), false, false, 0);
+        self.connect_scene(app, &leaf, day);
+        leaf.pack_start(&self.leaf_head(app, day), false, false, 0);
         let body = vertical(12);
         style(&body, "leaf-body");
-        self.render_details(app, &body, selected);
+        self.render_details(app, &body, day);
         let details = scroll(&body);
-        leaf.pack_start(&details, true, true, 0);
-        page.pack_start(&leaf, false, false, 0);
-        root.pack_start(&page, true, true, 0);
-        self.set_spread(Rc::new(Spread::new(page, month, leaf, move |wide| {
-            let policy = if wide {
-                gtk::PolicyType::Automatic
-            } else {
-                gtk::PolicyType::Never
-            };
-            details.set_policy(gtk::PolicyType::Never, policy);
-        })));
+        details.set_propagate_natural_height(true);
+        details.set_min_content_height(px(120));
+        scroll_when(&details, self.leaf_width.get().is_some());
+        leaf.pack_end(&details, false, true, 0);
+        self.month.details.replace(Some(details));
+        swap(&self.month.leaves, &leaf, effect);
     }
 
     fn set_spread(&self, spread: Rc<Spread>) {
@@ -501,36 +789,10 @@ impl Shell {
         self.spread.replace(Some(spread));
     }
 
-    fn render_grid(&self, app: &Rc<App>, root: &gtk::Box, year: i32, month: u32) {
+    fn grid(&self, app: &Rc<App>, (year, month): (i32, u32)) -> gtk::Grid {
         let loc = app.locale();
         let cfg = app.config.borrow();
         let selected = app.selected.get();
-        let header = gtk::Grid::builder()
-            .column_homogeneous(true)
-            .column_spacing(4)
-            .build();
-        for (column, weekday) in [
-            Weekday::Sat,
-            Weekday::Sun,
-            Weekday::Mon,
-            Weekday::Tue,
-            Weekday::Wed,
-            Weekday::Thu,
-            Weekday::Fri,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let label = text(loc.weekday(weekday, true), "weekday", loc);
-            if weekday == Weekday::Fri {
-                style(&label, "friday");
-            }
-            label.set_xalign(0.5);
-            label.set_ellipsize(pango::EllipsizeMode::End);
-            label.set_tooltip_text(Some(loc.weekday(weekday, false)));
-            header.attach(&label, column as i32, 0, 1, 1);
-        }
-        root.pack_start(&header, false, false, 0);
         let items = match app
             .personal
             .borrow()
@@ -547,14 +809,20 @@ impl Shell {
         let grid = gtk::Grid::builder()
             .column_homogeneous(true)
             .row_homogeneous(true)
-            .row_spacing(4)
-            .column_spacing(4)
+            .row_spacing(px(4))
+            .column_spacing(px(4))
             .build();
-        for cell in month_cells(year, month) {
+        let mut cells = HashMap::new();
+        for cell in month_page(year, month) {
             let day = cell.date;
             let holiday = cfg.events.show_public_holidays && app.repo.holiday(day);
             let friday = day.weekday() == Weekday::Fri;
             let has_entry = items.iter().any(|item| item.occurs_on(day));
+            let titles: Vec<_> = app
+                .repo
+                .visible(day, &cfg.events)
+                .map(|event| loc.event_title(event))
+                .collect();
             let mut summary = app.full_date(day);
             if holiday {
                 summary.push_str(&format!("\n{}", loc.t("holiday")));
@@ -562,36 +830,31 @@ impl Shell {
             if has_entry {
                 summary.push_str(&format!("\n{}", loc.t("personal_result")));
             }
-            for event in app.repo.visible(day, &cfg.events) {
-                summary.push_str(&format!("\n{}", loc.event_title(event)));
+            for title in &titles {
+                summary.push_str(&format!("\n{title}"));
             }
-            let control = button("", &summary, action(app, move |app| app.select(day, true)));
+            let control = button("", "", action(app, move |app| app.select(day, true)));
+            accessible(&control, &summary);
+            // The cell shows everything else.
+            if !titles.is_empty() {
+                control.set_tooltip_text(Some(&titles.join("\n")));
+            }
             style(&control, "day");
-            if holiday {
-                style(&control, "public-holiday");
-            }
-            if day == selected {
-                style(&control, "selected");
-            }
-            if day == app.today.get() {
-                style(&control, "today");
-            }
-            // The marks keep their own line, so the numbers align in every cell.
-            let marks = horizontal(2);
-            marks.set_halign(gtk::Align::End);
-            style(&marks, "marks");
-            let occasion = app.repo.visible(day, &cfg.events).next().is_some();
-            for (shown, mark, class) in [
-                (has_entry, "◇", "accent"),
-                (!holiday && occasion, "●", "dot"),
-                (holiday, "◆", "holiday"),
+            for (applies, class) in [
+                (holiday, "public-holiday"),
+                (day == selected, "selected"),
+                (day == app.today.get(), "today"),
+                (
+                    jalali(day).is_some_and(|solar| solar.month != month),
+                    "outside",
+                ),
             ] {
-                if shown {
-                    marks.pack_start(&text(mark, class, loc), false, false, 0);
+                if applies {
+                    style(&control, class);
                 }
             }
-            let numbers = vertical(0);
-            numbers.set_valign(gtk::Align::Center);
+            let body = vertical(0);
+            body.set_valign(gtk::Align::Center);
             let number = text(&loc.number(cell.day), "day-number", loc);
             number.set_xalign(0.5);
             if holiday {
@@ -599,167 +862,101 @@ impl Shell {
             } else if friday {
                 style(&number, "friday");
             }
-            numbers.pack_start(&number, false, false, 0);
+            body.pack_start(&number, false, false, 0);
             if cfg.calendar.show_gregorian_cell_numbers {
                 let gregorian = text(&loc.number(day.day()), "marker", loc);
                 gregorian.set_xalign(0.5);
-                numbers.pack_start(&gregorian, false, false, 0);
+                body.pack_start(&gregorian, false, false, 0);
             }
-            let body = vertical(0);
+            // The marks keep their own line, so the numbers align in every cell.
+            let marks = horizontal(4);
+            marks.set_halign(gtk::Align::Center);
+            style(&marks, "marks");
+            if !holiday && !titles.is_empty() {
+                marks.pack_start(&mark(""), false, false, 0);
+            }
+            if has_entry {
+                marks.pack_start(&mark("note"), false, false, 0);
+            }
             body.pack_start(&marks, false, false, 0);
-            body.pack_start(&numbers, true, true, 0);
             control.add(&body);
             grid.attach(&control, cell.column, cell.row, 1, 1);
-            self.cells.borrow_mut().insert(day, control);
+            cells.insert(day, control);
         }
-        // Six rows in every month keep the cells the same size while browsing.
-        for row in 0..6 {
-            if grid.child_at(0, row).is_none() && grid.child_at(6, row).is_none() {
-                grid.attach(&gtk::Label::new(None), 0, row, 1, 1);
-            }
-        }
-        root.pack_start(&grid, true, true, 0);
-
-        let legend = horizontal(14);
-        legend.set_halign(gtk::Align::Start);
-        legend.set_margin_start(px(9));
-        for (mark, class, key) in [
-            ("●", "dot", "occasions"),
-            ("◆", "holiday", "holiday"),
-            ("◇", "accent", "personal_result"),
-        ] {
-            let pair = horizontal(5);
-            pair.pack_start(&text(mark, class, loc), false, false, 0);
-            pair.pack_start(&text(loc.t(key), "muted", loc), false, false, 0);
-            legend.pack_start(&pair, false, false, 0);
-        }
-        root.pack_start(&legend, false, false, 0);
+        self.cells.replace(cells);
+        grid
     }
 
-    fn month_header(&self, app: &Rc<App>, loc: Locale, year: i32, month: u32) -> gtk::Box {
-        let header = horizontal(8);
-        let titles = vertical(0);
-        let title = loc.number(format!(
-            "{} {year}",
-            loc.months(CalendarKind::Shamsi)[month as usize - 1]
-        ));
-        let month_title = gtk::Button::new();
-        let content = horizontal(6);
-        content.pack_start(&text(&title, "", loc), false, false, 0);
-        content.pack_start(&theme::icon("pan-down-symbolic"), false, false, 0);
-        month_title.add(&content);
-        month_title.set_halign(gtk::Align::Start);
-        style(&month_title, "month-title");
-        month_title.set_tooltip_text(Some(loc.t("choose_month")));
-        accessible(
-            &month_title,
-            &format!("{title} · {}", loc.t("choose_month")),
-        );
-        let weak = Rc::downgrade(app);
-        month_title.connect_clicked(move |anchor| {
-            if let Some(app) = weak.upgrade() {
-                app.shell.open_picker(&app, anchor);
-            }
-        });
-        self.picker_anchor.replace(Some(month_title.clone()));
-        titles.pack_start(&month_title, false, false, 0);
-        let first = gregorian(year, month, 1).unwrap();
-        let last = gregorian(year, month, month_length(year, month).unwrap()).unwrap();
-        let months = loc.months(CalendarKind::Gregorian);
-        let first_month = &months[first.month0() as usize];
-        let last_month = &months[last.month0() as usize];
-        let range = if first.year() != last.year() {
-            format!(
-                "{first_month} {} – {last_month} {}",
-                first.year(),
-                last.year()
-            )
-        } else if first.month() != last.month() {
-            format!("{first_month} – {last_month} {}", first.year())
-        } else {
-            format!("{first_month} {}", first.year())
-        };
-        let sub = text(&loc.number(range), "muted", loc);
-        sub.set_ellipsize(pango::EllipsizeMode::End);
-        sub.set_margin_start(px(9));
-        titles.pack_start(&sub, false, false, 0);
-        header.pack_start(&titles, true, true, 0);
-
-        let actions = horizontal(2);
-        actions.set_valign(gtk::Align::Center);
-        let today = button(
-            loc.t("today"),
-            loc.t("today_help"),
-            action(app, |app| app.shell.go_today(app)),
-        );
-        style(&today, "bordered");
-        let weak = Rc::downgrade(app);
-        today.connect_button_press_event(move |anchor, event| {
-            if event.button() == 3 {
-                if let Some(app) = weak.upgrade() {
-                    app.shell.open_picker(&app, anchor);
-                }
-                return glib::Propagation::Stop;
-            }
-            glib::Propagation::Proceed
-        });
-        for (delta, key, arrow) in [
-            (-1, "previous_month", if loc.rtl { "›" } else { "‹" }),
-            (1, "next_month", if loc.rtl { "‹" } else { "›" }),
-        ] {
-            let step = button(
-                arrow,
-                loc.t(key),
-                action(app, move |app| app.shell.move_month(app, delta)),
-            );
-            style(&step, "step");
-            step.set_sensitive(shift_month(year, month, delta).is_some());
-            actions.pack_start(&step, false, false, 0);
-            if delta < 0 {
-                actions.pack_start(&today, false, false, 0);
-            }
-        }
-        header.pack_end(&actions, false, false, 0);
-        header
-    }
-
-    /// The top of the leaf: the selected day's number over the season's landscape.
-    fn leaf_scene(&self, app: &Rc<App>, day: NaiveDate) -> gtk::Overlay {
+    /// The month's name and the buttons that change it. They stay in place while browsing.
+    fn month_header(&self, app: &Rc<App>, view: View, root: &gtk::Box, month: (i32, u32)) {
         let loc = app.locale();
-        let cfg = app.config.borrow();
-        let solar = jalali(day).unwrap();
-        let scene = gtk::Overlay::new();
-        let art = gtk::DrawingArea::new();
-        art.set_size_request(-1, px(172));
+        let mut headers = self.headers.borrow_mut();
+        let header = headers
+            .entry(view.id())
+            .and_modify(|header| {
+                if header.loc != loc {
+                    *header = MonthHeader::new(app, loc);
+                }
+            })
+            .or_insert_with(|| MonthHeader::new(app, loc));
+        header.update(month);
+        if header.root.parent().is_none() {
+            clear(root);
+            root.pack_start(&header.root, true, true, 0);
+        }
+        self.picker_anchor.replace(Some(header.button.clone()));
+    }
+
+    /// Paint the season's landscape behind the whole leaf. The details cover its lower part.
+    fn connect_scene(&self, app: &Rc<App>, leaf: &gtk::Box, day: NaiveDate) {
         let weak = Rc::downgrade(app);
-        art.connect_draw(move |area, cr| {
+        leaf.connect_draw(move |leaf, cr| {
             if let Some(app) = weak.upgrade() {
                 let cfg = app.config.borrow();
                 let today = app.today.get();
-                let (w, h) = (
-                    f64::from(area.allocated_width()),
-                    f64::from(area.allocated_height()),
+                let month = jalali(day).map(|solar| solar.month);
+                let size = (
+                    f64::from(leaf.allocated_width()),
+                    f64::from(leaf.allocated_height()),
                 );
-                // Only the top corners are round. The dates continue below.
-                theme::rounded(cr, 0., 0., w, h + 15., 15.);
-                cr.clip();
-                cr.rectangle(0., 0., w, h);
+                let _ = cr.save();
+                let corner = theme::LEAF_CORNER * density();
+                theme::rounded(cr, 0., 0., size.0, size.1, corner);
                 cr.clip();
                 if cfg.appearance.scenic() {
-                    let season = theme::season(&cfg, today, Some(solar.month));
-                    app.artwork
-                        .scene(cr, season, w, h, cfg.appearance.artwork_intensity);
+                    let season = theme::season(&cfg, today, month);
+                    let head = f64::from(px(LEAF_HEAD));
+                    let strength = cfg.appearance.artwork_intensity;
+                    app.artwork.scene(cr, season, size, head, strength);
                 } else {
-                    let palette = theme::palette(&cfg, today, Some(solar.month));
+                    let palette = theme::palette(&cfg, today, month);
+                    theme::source(cr, palette.panel, 1.);
+                    let _ = cr.paint();
                     theme::source(cr, &palette.accent, 0.12);
                     let _ = cr.paint();
                 }
+                let _ = cr.restore();
             }
             glib::Propagation::Proceed
         });
-        scene.add(&art);
+    }
+
+    /// The top of the leaf: the selected day's number over the season's landscape.
+    fn leaf_head(&self, app: &Rc<App>, day: NaiveDate) -> gtk::Overlay {
+        let loc = app.locale();
+        let cfg = app.config.borrow();
+        let solar = jalali(day).unwrap();
+        let head = gtk::Overlay::new();
         let content = vertical(0);
-        content.set_valign(gtk::Align::Center);
+        content.set_size_request(-1, px(LEAF_HEAD));
+        let lines = vertical(0);
+        lines.set_valign(gtk::Align::Center);
+        content.pack_start(&lines, true, true, 0);
+        let mut weekday = loc.weekday(day.weekday(), false).to_string();
+        if day == app.today.get() {
+            let comma = if loc.rtl { '،' } else { ',' };
+            weekday = format!("{}{comma} {weekday}", loc.t("today"));
+        }
         let date = if cfg.calendar.prefer_numerical_dates {
             loc.dates(day, &app.repo, true)[0].clone()
         } else {
@@ -770,15 +967,15 @@ impl Shell {
             ))
         };
         for (value, class) in [
-            (loc.weekday(day.weekday(), false), "leaf-date"),
+            (weekday.as_str(), "leaf-date"),
             (loc.number(solar.day).as_str(), "leaf-day"),
             (date.as_str(), "leaf-date"),
         ] {
             let label = text(value, class, loc);
             label.set_xalign(0.5);
-            content.pack_start(&label, false, false, 0);
+            lines.pack_start(&label, false, false, 0);
         }
-        scene.add_overlay(&content);
+        head.add(&content);
 
         let copy = gtk::MenuButton::new();
         copy.add(&theme::icon("edit-copy-symbolic"));
@@ -798,8 +995,8 @@ impl Shell {
         copy_items(app, &menu, day);
         menu.show_all();
         copy.set_popup(Some(&menu));
-        scene.add_overlay(&copy);
-        scene
+        head.add_overlay(&copy);
+        head
     }
 
     fn render_details(&self, app: &Rc<App>, root: &gtk::Box, day: NaiveDate) {
@@ -834,8 +1031,15 @@ impl Shell {
         entries::render_day(app, root, day);
     }
 
-    fn render_occasions(&self, app: &Rc<App>, root: &gtk::Box, year: i32, month: u32) {
+    fn render_occasions(&self, app: &Rc<App>) {
         let loc = app.locale();
+        let solar = jalali(app.selected.get()).unwrap();
+        let (year, month) = (solar.year, solar.month);
+        self.cells.borrow_mut().clear();
+        self.spread.replace(None);
+        let page = &self.occasions;
+        self.month_header(app, View::Occasions, &page.header, (year, month));
+        let root = &vertical(8);
         let cfg = app.config.borrow();
         if !app.repo.verified_month(year, month) {
             root.pack_start(&wrapped(loc.t("incomplete"), "muted", loc), false, false, 0);
@@ -884,6 +1088,8 @@ impl Shell {
         if count == 0 && app.repo.verified_month(year, month) {
             root.pack_start(&wrapped(loc.t("empty"), "muted", loc), false, false, 0);
         }
+        let effect = self.turn(app, &page.shown, (year, month));
+        swap(&page.lists, root, effect);
     }
 
     pub fn focus_selected(&self, selected: NaiveDate) {
@@ -1228,15 +1434,12 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32, step: i32) -> gtk::But
     root.pack_start(&header, false, false, 0);
     let weak = Rc::downgrade(app);
     let widget = root.downgrade();
-    let prev = button(
-        if loc.rtl { "›" } else { "‹" },
-        loc.t("previous_year"),
-        move || {
-            if let (Some(app), Some(widget)) = (weak.upgrade(), widget.upgrade()) {
-                fill_picker(&app, &widget, year - 1, -1).grab_focus();
-            }
-        },
-    );
+    let prev = button("", loc.t("previous_year"), move || {
+        if let (Some(app), Some(widget)) = (weak.upgrade(), widget.upgrade()) {
+            fill_picker(&app, &widget, year - 1, -1).grab_focus();
+        }
+    });
+    prev.add(&theme::icon("go-previous-symbolic"));
     prev.set_sensitive(year > MIN_YEAR);
     header.pack_start(&prev, false, false, 0);
     let title = text(&loc.number(year), "heading", loc);
@@ -1244,21 +1447,18 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32, step: i32) -> gtk::But
     header.pack_start(&title, true, true, 0);
     let weak = Rc::downgrade(app);
     let widget = root.downgrade();
-    let next = button(
-        if loc.rtl { "‹" } else { "›" },
-        loc.t("next_year"),
-        move || {
-            if let (Some(app), Some(widget)) = (weak.upgrade(), widget.upgrade()) {
-                fill_picker(&app, &widget, year + 1, 1).grab_focus();
-            }
-        },
-    );
+    let next = button("", loc.t("next_year"), move || {
+        if let (Some(app), Some(widget)) = (weak.upgrade(), widget.upgrade()) {
+            fill_picker(&app, &widget, year + 1, 1).grab_focus();
+        }
+    });
+    next.add(&theme::icon("go-next-symbolic"));
     next.set_sensitive(year < MAX_YEAR);
     header.pack_start(&next, false, false, 0);
     let grid = gtk::Grid::builder()
         .column_homogeneous(true)
-        .row_spacing(4)
-        .column_spacing(4)
+        .row_spacing(px(4))
+        .column_spacing(px(4))
         .build();
     root.pack_start(&grid, false, false, 0);
     let selected = jalali(app.selected.get()).unwrap();
@@ -1293,17 +1493,23 @@ fn fill_picker(app: &Rc<App>, root: &gtk::Box, year: i32, step: i32) -> gtk::But
 
 fn occasion(event: &Event, loc: Locale) -> gtk::Box {
     let holiday = event.is_public_holiday;
-    let mut title = loc.event_title(event);
     let mut tags: Vec<_> = event.categories.iter().map(|key| loc.t(key)).collect();
     if holiday {
-        title = format!("◆ {title}");
         tags.insert(0, loc.t("holiday"));
     }
-    let entry = vertical(1);
+    let entry = horizontal(8);
+    let point = mark(if holiday { "off" } else { "" });
+    // Level with the first line of the title.
+    point.set_valign(gtk::Align::Start);
+    point.set_margin_top(px(if holiday { 6 } else { 8 }));
+    entry.pack_start(&point, false, false, 0);
+    let lines = vertical(1);
     let class = if holiday { "holiday" } else { "" };
-    entry.pack_start(&wrapped(&title, class, loc), false, false, 0);
+    let title = wrapped(&loc.event_title(event), class, loc);
+    lines.pack_start(&title, false, false, 0);
     let tags = tags.join(if loc.rtl { "، " } else { ", " });
-    entry.pack_start(&wrapped(&tags, "muted", loc), false, false, 0);
+    lines.pack_start(&wrapped(&tags, "muted", loc), false, false, 0);
+    entry.pack_start(&lines, true, true, 0);
     entry
 }
 

@@ -6,24 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
-  look:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.os }}
+  build:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Get the released installer
-        shell: bash
-        run: curl -sSLo setup.exe https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet-0.6.0-windows-setup.exe
-      - name: Install, start and take pictures
+      - name: Install the cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 nsis zstd libglib2.0-bin dpkg-dev
+          rustup target add x86_64-pc-windows-gnu
+      - name: Build the installer
+        run: ./scripts/build-windows.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: dist/*-windows-setup.exe
+  look:
+    needs: build
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installer
+      - name: Install, use and take pictures
         shell: pwsh
         run: |
-          Start-Process ./setup.exe -ArgumentList '/S' -Wait
+          Start-Process (Get-Item *-setup.exe) -ArgumentList '/S' -Wait
           python scripts/windows-look.py pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: pictures-${{ matrix.os }}
+          name: pictures
           path: pictures

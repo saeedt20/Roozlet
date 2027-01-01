@@ -45,16 +45,86 @@ def save(name, picture):
     )
 
 
-user.SystemParametersInfoW(20, 0, None, 0)
-save("0-desktop", grab())
-subprocess.Popen([str(PROGRAM), "--calendar"])
-frames = []
-start = time.time()
-while time.time() - start < 12:
-    frames.append((time.time() - start, grab()))
-    time.sleep(0.25)
-save("1-calendar", frames[-1][1])
-subprocess.Popen([str(PROGRAM), "--settings"])
-time.sleep(4)
-save("2-settings", grab())
-print(sys.getwindowsversion(), user.GetSystemMetrics(0), user.GetSystemMetrics(1), len(frames))
+def window(title):
+    """The handle and place of the window whose title ends with these words."""
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def visit(handle, _):
+        text = ctypes.create_unicode_buffer(200)
+        user.GetWindowTextW(ctypes.c_void_p(handle), text, 200)
+        if user.IsWindowVisible(ctypes.c_void_p(handle)) and text.value.endswith(title):
+            place = wintypes.RECT()
+            user.GetWindowRect(ctypes.c_void_p(handle), ctypes.byref(place))
+            found.append((handle, (place.left, place.top, place.right, place.bottom)))
+        return True
+
+    user.EnumWindows(visit, None)
+    return found[0] if found else (None, None)
+
+
+def run(command, wait=2.5):
+    subprocess.Popen([str(PROGRAM), command])
+    time.sleep(wait)
+
+
+def key(code):
+    user.keybd_event(code, 0, 0, 0)
+    user.keybd_event(code, 0, 2, 0)
+
+
+def click(x, y, button=2):
+    user.SetCursorPos(int(x), int(y))
+    time.sleep(0.05)
+    user.mouse_event(button, 0, 0, 0, 0)
+    user.mouse_event(button * 2, 0, 0, 0, 0)
+
+
+def watch(name, action, seconds=0.6):
+    """Record the screen during an effect and count the pictures that differ."""
+    action()
+    start, frames = time.time(), []
+    while time.time() - start < seconds:
+        frames.append((time.time() - start, grab()))
+    changes = [now for before, now in zip(frames, frames[1:]) if before[1][2] != now[1][2]]
+    last = changes[-1][0] if changes else 0
+    print(f"{name}: {len(changes)} different pictures until {last * 1000:.0f} ms ({len(frames)} taken)")
+    for index in range(0, len(changes), max(1, len(changes) // 4)):
+        save(f"{name}-{index}", changes[index][1])
+
+
+CALENDAR, SETTINGS = "\u062a\u0642\u0648\u06cc\u0645", "\u062a\u0646\u0638\u06cc\u0645\u0627\u062a"
+PAGE_DOWN, PAGE_UP, LEFT = 0x22, 0x21, 0x25
+sys.stdout.reconfigure(encoding="utf-8")
+print(sys.getwindowsversion(), user.GetSystemMetrics(0), user.GetSystemMetrics(1))
+# Put the runner's console away and show a plain desktop.
+subprocess.run(["powershell", "-c", "(New-Object -ComObject Shell.Application).MinimizeAll()"])
+time.sleep(1)
+run("--calendar", 8)
+user.SetCursorPos(5, 600)
+time.sleep(1)
+save("1-calendar", grab())
+handle, place = window(CALENDAR)
+print("calendar", place)
+watch("next-month", lambda: key(PAGE_DOWN))
+watch("previous-month", lambda: key(PAGE_UP))
+watch("next-day", lambda: key(LEFT))
+time.sleep(0.5)
+watch("minimize", lambda: user.ShowWindowAsync(ctypes.c_void_p(handle), 6))
+time.sleep(0.5)
+watch("restore", lambda: user.ShowWindowAsync(ctypes.c_void_p(handle), 9))
+time.sleep(0.5)
+watch("maximize", lambda: user.ShowWindowAsync(ctypes.c_void_p(handle), 3))
+time.sleep(1)
+save("2-maximized", grab())
+user.ShowWindowAsync(ctypes.c_void_p(handle), 9)
+time.sleep(1)
+watch("to-settings", lambda: subprocess.Popen([str(PROGRAM), "--settings"]), 1.2)
+time.sleep(1)
+save("3-settings", grab())
+click(40, 740, 8)
+user.SetCursorPos(5, 600)
+left, top, right, bottom = window("\u0648\u06cc\u062c\u062a")[1]
+click((left + right) / 2, top + 60, 8)
+time.sleep(1)
+save("4-card-menu", grab())

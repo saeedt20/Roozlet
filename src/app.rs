@@ -284,8 +284,11 @@ impl App {
     }
 
     pub fn select(self: &Rc<Self>, day: NaiveDate, focus: bool) {
-        self.selected.set(clamp_day(day));
-        self.show(View::Calendar);
+        let day = clamp_day(day);
+        let before = self.selected.replace(day);
+        if !self.shell.select(self, before, day) {
+            self.show(View::Calendar);
+        }
         if focus {
             self.shell.focus_selected(self.selected.get());
         }
@@ -373,6 +376,7 @@ impl App {
             gtk::ButtonsType::None,
             message,
         );
+        crate::ui::dress(&dialog);
         dialog.add_button(self.locale().t("close"), gtk::ResponseType::Close);
         dialog.set_default_response(gtk::ResponseType::Close);
         dialog.connect_response(|dialog, _| {

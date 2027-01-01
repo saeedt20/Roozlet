@@ -1,11 +1,13 @@
 # Calendar data provenance and coverage
 
-Roozlet bundles **1405.2**, one verified annual package for Solar Hijri 1405:
+Roozlet bundles **1405.3**, one verified annual package for Solar Hijri 1405:
 2026-03-21 through 2027-03-20 inclusive. There are 365 daily mappings, 305 occasion
 records derived from 282 source table cells, and 26 distinct statutory holiday
 dates. Coincident holidays produce multiple records without double-counting days.
-Revision 1405.2 corrects PDF extraction artifacts in the Persian era abbreviations
-`ه . ش` and `ه . ق` in occasion titles.
+Revision 1405.3 corrects the spelling and spacing of 121 occasion titles: the PDF
+text stores `لا` as `ال` (`میالدی` for `میلادی`), joins words and moves brackets.
+Dates, categories and holidays are unchanged. These repairs follow Persian spelling;
+the PDF itself could not be downloaded again to compare them.
 
 The primary source is the University of Tehran Calendar Center's **final 1405
 calendar**, including approvals through 1404-07-22, retrieved 2026-10-10:
@@ -34,6 +36,7 @@ resolved before obtaining the actual 17-page PDF; no HTML error page was used.
 * Known PDF text extraction defects (Arabic Yeh/Kaf, lam-alef order, omitted
   half-spaces and distorted text in several rows) have reviewed normalization
   rules in `scripts/normalize-data.py`. Full extracted audit rows are retained.
+  `tests/calendar.rs` rejects every word with `ال` inside that nobody has reviewed.
 * Continuous dates, complete year membership, conversion agreement, unique dates
   and events, valid source references, bilingual title structure and holiday
   types are checked by `scripts/validate-data.py`. Independent golden tests cover

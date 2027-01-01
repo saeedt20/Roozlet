@@ -41,6 +41,13 @@ pub fn style(widget: &impl IsA<gtk::Widget>, class: &str) {
     widget.style_context().add_class(class);
 }
 
+/// Give a window or dialog the look of the app.
+pub fn dress(window: &(impl IsA<gtk::Window> + IsA<gtk::Widget>)) {
+    style(window, "rooz");
+    #[cfg(windows)]
+    window.connect_realize(|window| crate::windows::dress_window(window.upcast_ref()));
+}
+
 pub fn clear(container: &impl IsA<gtk::Container>) {
     for child in container.children() {
         container.remove(&child);
@@ -104,6 +111,49 @@ pub fn action(app: &Rc<App>, callback: impl Fn(&Rc<App>) + 'static) -> impl Fn()
 
 pub fn heading(box_: &gtk::Box, value: &str, loc: Locale) {
     box_.pack_start(&wrapped(value, "heading", loc), false, false, 0);
+}
+
+/// A stack that shows one child at a time and forgets the others when its effect ends.
+pub fn swapper(duration: u32) -> gtk::Stack {
+    let stack = gtk::Stack::new();
+    stack.set_transition_duration(duration);
+    stack.connect_transition_running_notify(|stack| {
+        // GTK is still using the old child while it reports the end.
+        let stack = stack.clone();
+        gtk::glib::idle_add_local_once(move || forget_hidden(&stack));
+    });
+    stack
+}
+
+fn forget_hidden(stack: &gtk::Stack) {
+    if !stack.is_transition_running() {
+        let shown = stack.visible_child();
+        for child in stack.children() {
+            if Some(&child) != shown.as_ref() {
+                stack.remove(&child);
+            }
+        }
+    }
+}
+
+/// Replace what a `swapper` shows.
+pub fn swap(stack: &gtk::Stack, next: &impl IsA<gtk::Widget>, effect: gtk::StackTransitionType) {
+    next.show_all();
+    stack.add(next);
+    stack.set_transition_type(effect);
+    stack.set_visible_child(next);
+    forget_hidden(stack);
+}
+
+/// A small mark for a kind of day: an occasion, a note (`note`) or a holiday (`off`).
+pub fn mark(kind: &str) -> gtk::Box {
+    let mark = horizontal(0);
+    style(&mark, "mark");
+    if !kind.is_empty() {
+        style(&mark, kind);
+    }
+    mark.set_valign(gtk::Align::Center);
+    mark
 }
 
 /// A row of buttons with one chosen. Labels shorten before the window has to grow.

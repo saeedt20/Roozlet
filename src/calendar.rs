@@ -143,6 +143,25 @@ pub fn month_cells(year: i32, month: u32) -> Vec<Cell> {
         .collect()
 }
 
+/// Six whole weeks around a month, so every month fills the same grid.
+pub fn month_page(year: i32, month: u32) -> Vec<Cell> {
+    let Some(first) = month_cells(year, month).first().copied() else {
+        return Vec::new();
+    };
+    let start = first.date - Duration::days(i64::from(first.column));
+    (0..42)
+        .filter_map(|i| {
+            let date = start + Duration::days(i64::from(i));
+            Some(Cell {
+                date,
+                day: jalali(date)?.day,
+                row: i / 7,
+                column: i % 7,
+            })
+        })
+        .collect()
+}
+
 pub fn civil_day(zone: &str, instant: DateTime<Utc>) -> NaiveDate {
     if zone == "system" {
         instant.with_timezone(&Local).date_naive()
