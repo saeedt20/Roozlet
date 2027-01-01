@@ -129,7 +129,7 @@ impl Locale {
 
     pub fn remaining(self, count: i64) -> String {
         let phrase = match (self.rtl, count) {
-            (true, _) => "روز تا تعطیل رسمی",
+            (true, _) => "روز تا تعطیلی رسمی",
             (false, 1) => "day to public holiday",
             _ => "days to public holiday",
         };

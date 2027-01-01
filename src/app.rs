@@ -244,8 +244,10 @@ impl App {
     pub fn event_message(&self, day: NaiveDate) -> &'static str {
         self.locale().t(if !self.repo.events(day).is_empty() {
             "filtered"
-        } else if self.repo.known(day) {
+        } else if self.repo.known(day) && day == self.today.get() {
             "none"
+        } else if self.repo.known(day) {
+            "empty"
         } else if self.repo.errors.is_empty() {
             "incomplete"
         } else {

@@ -1118,7 +1118,12 @@ impl Shell {
             root.pack_start(&row, false, false, 0);
         }
         if count == 0 && app.repo.verified_month(year, month) {
-            root.pack_start(&wrapped(loc.t("empty"), "muted", loc), false, false, 0);
+            root.pack_start(
+                &wrapped(loc.t("empty_month"), "muted", loc),
+                false,
+                false,
+                0,
+            );
         }
         let effect = self.turn(app, &page.shown, (year, month));
         swap(&page.lists, root, effect);

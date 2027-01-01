@@ -34,7 +34,7 @@
     ],
     "date_calendar": [
       "Date calendar",
-      "نوع تقویم تاریخ"
+      "نوع تقویم"
     ],
     "shamsi": [
       "Shamsi",
@@ -150,11 +150,11 @@
     ],
     "repeat_help": [
       "For annual entries, Esfand 30 uses Esfand's last day in non-leap years. Completion applies to one occurrence.",
-      "در تکرار سالانه، اسفند ۳۰ در سال غیرکبیسه به آخرین روز اسفند می‌رود. «انجام شد» فقط برای همان نوبت است."
+      "در تکرار سالانه، ۳۰ اسفند در سال‌های غیرکبیسه به آخرین روز اسفند منتقل می‌شود. «انجام شد» فقط برای همان نوبت است."
     ],
     "notify_entry": [
       "Notify me for this entry",
-      "برای این یادداشت اعلان بده"
+      "اعلان برای این یادداشت"
     ],
     "desktop_notifications": [
       "Desktop notifications",
@@ -277,8 +277,8 @@
       "قلم همراه برنامه بارگذاری نشد."
     ],
     "startup_error": [
-      "Rooz could not start",
-      "روز راه‌اندازی نشد"
+      "Roozlet could not start",
+      "روزلت راه‌اندازی نشد"
     ],
     "open": [
       "Open calendar",
@@ -398,11 +398,15 @@
     ],
     "none": [
       "No occasions today",
-      "امروز مناسبتی ثبت نشده"
+      "امروز مناسبتی ثبت نشده است"
     ],
     "empty": [
       "No occasions on this day",
-      "مناسبتی در این روز ثبت نشده"
+      "مناسبتی برای این روز ثبت نشده است"
+    ],
+    "empty_month": [
+      "No occasions in this month",
+      "مناسبتی برای این ماه ثبت نشده است"
     ],
     "filtered": [
       "Occasions hidden by your filters",
@@ -505,8 +509,8 @@
       "تاریخ‌ها و تعطیلات ۱۴۰۵ تأیید شده‌اند. تاریخ قمری فقط برای همین سال در دسترس است."
     ],
     "startup_help": [
-      "Install Rooz to enable login startup.",
-      "برای اجرا هنگام ورود، روز را نصب کنید."
+      "Install Roozlet to enable login startup.",
+      "برای اجرا هنگام ورود، روزلت را نصب کنید."
     ],
     "zone_help": [
       "Controls the displayed day. Iranian holidays keep their original dates.",
@@ -606,7 +610,7 @@
     ],
     "follow_month": [
       "Calendar takes the color of the month you view",
-      "تقویم به رنگ فصلِ ماهی که می‌بینید درآید"
+      "رنگ تقویم مطابق فصل ماهِ در حال نمایش"
     ],
     "calendar": [
       "Calendar",
@@ -714,7 +718,7 @@
     ],
     "rust_toolkit_credit": [
       "Built with Rust and GTK 3. Native libraries retain their own licenses.",
-      "ساخته‌شده با راست و GTK 3. کتابخانه‌های بومی مجوزهای خود را دارند."
+      "ساخته‌شده با Rust و GTK 3. کتابخانه‌های بومی مجوزهای خود را دارند."
     ],
     "licenses_notice": [
       "Third-party notices",
@@ -798,7 +802,7 @@
     ],
     "next_holiday": [
       "Next holiday",
-      "تعطیل بعدی"
+      "تعطیلی بعدی"
     ]
   },
   "jmonths": {

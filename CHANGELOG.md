@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Correct the spelling and spacing of 121 Persian occasion titles, such as «میلادی» and «بیماری‌های».
+- Reword several Persian texts of the app, and no longer say "today" for other days without occasions.
 - Use the Windows title bar on Windows, in the color of the season, with its shadow, snap layouts and window effects.
 - Draw switches, sliders, text fields, tabs and menus in the Windows 11 style on Windows.
 - Keep the card's right-click menu open on Windows when the card was used just before.

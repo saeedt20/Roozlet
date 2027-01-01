@@ -1,5 +1,24 @@
 # Validation record
 
+## Unreleased — 1 January 2027
+
+- The installer was built by GitHub Actions and used on a real Windows system: Windows
+  Server 2025, build 26100, which has the look of Windows 11. The calendar, Settings, month
+  picker, note editor and card menu were checked in pictures of the screen, in dark Persian
+  and light English.
+- Effects were counted as different pictures of the screen: 5 to 8 for a new month (about
+  250 ms), 5 to 6 for another day (200 ms), 5 to 8 for a Settings tab and 5 to 6 for a switch.
+- The card's menu used to close within 5 ms while the card was the active window. It now
+  stays open with the card, the calendar or another program in front, and closes for Escape
+  and for a click elsewhere.
+- That system draws without a graphics card and has window effects switched off, so the
+  rounded corners, shadow and minimize effect that Windows adds remain to be seen on a PC.
+- On Linux the GTK smoke test passed at 100% and 200% with the default theme and Arc-Dark.
+  It now also covers the direction of each effect, and no effects when they are off. All 24
+  desktop checks passed under Xfwm4.
+- 121 occasion titles and several texts of the app were corrected. Only titles changed in the
+  calendar data.
+
 ## 0.6.0 — 30 December 2026
 
 - Formatting, Clippy, 24 logic and data tests, and the calendar validator passed.
@@ -15,8 +34,8 @@
 
 ## Windows installer — 30 December 2026
 
-Checked with the cross-compiled installer under Wine 9 on Ubuntu 24.04. **It has
-not been run on a Windows computer yet.**
+Checked with the cross-compiled installer under Wine 9 on Ubuntu 24.04. The owner has
+since installed 0.6.0 on a Windows 11 computer, where it works.
 
 - The 26 unit and data tests and Clippy for `x86_64-pc-windows-gnu` passed.
 - Installing, upgrading over the running app and uninstalling worked, also in a
