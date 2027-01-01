@@ -37,7 +37,7 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/strings.json")).expect("embedded translations")
 });
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Locale {
     pub rtl: bool,
     pub persian_digits: bool,
@@ -129,7 +129,7 @@ impl Locale {
 
     pub fn remaining(self, count: i64) -> String {
         let phrase = match (self.rtl, count) {
-            (true, _) => "روز تا تعطیل رسمی",
+            (true, _) => "روز تا تعطیلی رسمی",
             (false, 1) => "day to public holiday",
             _ => "days to public holiday",
         };

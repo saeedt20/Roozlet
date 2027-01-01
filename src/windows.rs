@@ -16,6 +16,10 @@ use windows_sys::{
         Foundation::{
             GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, HWND, LPARAM, LRESULT, WPARAM,
         },
+        Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+        },
         System::{
             Console::{AttachConsole, ATTACH_PARENT_PROCESS},
             LibraryLoader::GetModuleHandleW,
@@ -23,7 +27,10 @@ use windows_sys::{
                 RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ,
                 RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
             },
-            Threading::{CreateMutexW, OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
+            Threading::{
+                CreateMutexW, GetCurrentProcessId, OpenProcess, WaitForSingleObject,
+                PROCESS_SYNCHRONIZE,
+            },
         },
         UI::{
             Accessibility::{SetWinEventHook, HWINEVENTHOOK},
@@ -95,7 +102,52 @@ extern "C" {
     fn gdk_win32_window_get_handle(window: *mut gdk::ffi::GdkWindow) -> HWND;
 }
 
+/// How Windows should draw title bars: dark or light, then the bar, its text and the border.
+pub struct Frame {
+    pub dark: bool,
+    pub colors: [String; 3],
+}
+
+/// Color the title bars that Windows draws, so each window is one surface.
+pub fn dress(frame: Frame) {
+    FRAME.set(Some(frame));
+    for window in gtk::Window::list_toplevels() {
+        if let Ok(window) = window.downcast::<gtk::Window>() {
+            dress_window(&window);
+        }
+    }
+}
+
+pub fn dress_window(window: &gtk::Window) {
+    let Some(surface) = window.window().filter(|_| window.is_decorated()) else {
+        return;
+    };
+    let target = handle(&surface);
+    FRAME.with_borrow(|frame| {
+        let Some(Frame { dark, colors }) = frame else {
+            return;
+        };
+        let set = |attribute: i32, value: u32| {
+            // Windows copies the four bytes. Windows 10 does not know the colors and ignores them.
+            unsafe {
+                DwmSetWindowAttribute(target, attribute as u32, (&raw const value).cast(), 4);
+            }
+        };
+        set(DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(*dark));
+        let attributes = [DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_BORDER_COLOR];
+        for (attribute, color) in attributes.into_iter().zip(colors) {
+            set(attribute, color_ref(color));
+        }
+    });
+}
+
+/// Windows stores colors as blue, green and red.
+fn color_ref(color: &str) -> u32 {
+    u32::from_str_radix(&color[1..], 16).map_or(0, |rgb| rgb.swap_bytes() >> 8)
+}
+
 thread_local! {
+    static FRAME: RefCell<Option<Frame>> = const { RefCell::new(None) };
     /// The card, while it belongs behind other windows.
     static CARD: Cell<HWND> = const { Cell::new(null_mut()) };
     static RAISED: Cell<bool> = const { Cell::new(false) };
@@ -113,9 +165,17 @@ pub fn activate_menu(menu: &gtk::Menu) {
     let Some(window) = menu.toplevel().and_then(|top| top.window()) else {
         return;
     };
-    let front = handle(&window);
+    let mut front = handle(&window);
     unsafe {
-        SetForegroundWindow(front);
+        let active = GetForegroundWindow();
+        let mut process = 0;
+        GetWindowThreadProcessId(active, &mut process);
+        if process == GetCurrentProcessId() {
+            // GTK closes the menu at once when another window of this program loses the focus.
+            front = active;
+        } else {
+            SetForegroundWindow(front);
+        }
         // Forget an earlier press of the key.
         GetAsyncKeyState(VK_ESCAPE.into());
     }
@@ -514,6 +574,11 @@ pub fn remove_icon() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_bar_colors_are_reversed_for_windows() {
+        assert_eq!(color_ref("#123456"), 0x0056_3412);
+    }
 
     #[test]
     fn long_text_is_cut_between_characters() {

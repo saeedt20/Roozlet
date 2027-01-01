@@ -1,3 +1,14 @@
+rooz (0.7.0-1) unstable; urgency=medium
+
+  * Correct 121 Persian occasion titles and several texts of the app.
+  * Slide to another month and fade to another day.
+  * Fill the day leaf with the landscape and show the days around a month.
+  * Keep the sidebar's icons in narrow windows.
+  * Open the month picker again right after Escape and on short screens.
+  * Use the Windows title bar and Windows 11 controls on Windows.
+
+ -- Saeed Taheri <132300919+saeedt20@users.noreply.github.com>  Fri, 01 Jan 2027 00:00:00 +0000
+
 rooz (0.6.0-1) unstable; urgency=medium
 
   * Show the selected day as a calendar leaf beside the month.

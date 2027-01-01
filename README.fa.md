@@ -41,10 +41,10 @@
 تقویم ماهانه با مناسبت‌ها، تعطیلات رسمی، جستجوی آفلاین، یادداشت‌های شخصی و
 یادآورهای اختیاری باز می‌شود.
 
-**روزلت ۰٫۶٫۰** با Rust و GTK 3 برای Xfce روی X11 ساخته شده است و اکنون
-روی ویندوز ۱۰ و ۱۱ هم اجرا می‌شود. قلم **وزیرمتن**
+**روزلت ۰٫۷٫۰** با Rust و GTK 3 برای Xfce روی X11 و ویندوز ۱۰ و ۱۱ ساخته شده است و در
+ویندوز، نوار عنوان و کنترل‌های ویندوز ۱۱ را دارد. قلم **وزیرمتن**
 همراه برنامه است و تنظیمات، یادداشت‌ها و سابقهٔ اعلان‌های نصب قبلی خوانده می‌شوند.
-[یادداشت‌های نسخه](docs/releases/v0.6.0.md)
+[یادداشت‌های نسخه](docs/releases/v0.7.0.md)
 
 > [!NOTE]
 > نام برنامه **روزلت / Roozlet** است و برای اجرا و نصب از نام `rooz` استفاده می‌شود.
@@ -112,18 +112,18 @@
 
 ## نصب
 
-### نصب روزلت ۰٫۶٫۰
+### نصب روزلت ۰٫۷٫۰
 
 بستهٔ بومی x86-64 روی Ubuntu 24.04 ساخته شده و برای Linux Mint 22 و Ubuntu 24.04
 در دسترس است. برای معماری‌های دیگر، برنامه را از کد منبع بسازید.
 [ساخت از کد منبع](#ساخت-از-کد-منبع)
 
 بسته را بارگیری و فرمان‌های زیر را در پوشهٔ فایل بارگیری‌شده اجرا کنید.
-[دریافت roozlet_0.6.0-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet_0.6.0-1_amd64.deb)
+[دریافت roozlet_0.7.0-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.7.0/roozlet_0.7.0-1_amd64.deb)
 
 ```sh
-install -m 644 ./roozlet_0.6.0-1_amd64.deb /tmp/roozlet_0.6.0-1_amd64.deb
-sudo apt install /tmp/roozlet_0.6.0-1_amd64.deb
+install -m 644 ./roozlet_0.7.0-1_amd64.deb /tmp/roozlet_0.7.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.7.0-1_amd64.deb
 rooz
 ```
 
@@ -134,7 +134,7 @@ rooz
 ### ویندوز ۱۰ و ۱۱
 
 نصب‌کننده را بارگیری و اجرا کنید.
-[دریافت roozlet-0.6.0-windows-setup.exe](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet-0.6.0-windows-setup.exe)
+[دریافت roozlet-0.7.0-windows-setup.exe](https://github.com/saeedt20/Roozlet/releases/download/v0.7.0/roozlet-0.7.0-windows-setup.exe)
 
 برنامه فقط برای کاربر شما نصب می‌شود، به دسترسی مدیر نیاز ندارد و همهٔ فایل‌های لازم را همراه دارد.
 
@@ -150,7 +150,7 @@ rooz
 
 فایل `SHA256SUMS` را کنار فایل‌های بارگیری‌شده ذخیره کنید و فرمان زیر را
 همان‌جا اجرا کنید.
-[فایل‌های نسخهٔ ۰٫۶٫۰](https://github.com/saeedt20/Roozlet/releases/tag/v0.6.0)
+[فایل‌های نسخهٔ ۰٫۷٫۰](https://github.com/saeedt20/Roozlet/releases/tag/v0.7.0)
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS
@@ -163,8 +163,8 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 ```sh
 rooz --quit
-install -m 644 ./roozlet_0.6.0-1_amd64.deb /tmp/roozlet_0.6.0-1_amd64.deb
-sudo apt install /tmp/roozlet_0.6.0-1_amd64.deb
+install -m 644 ./roozlet_0.7.0-1_amd64.deb /tmp/roozlet_0.7.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.7.0-1_amd64.deb
 rooz
 ```
 
@@ -223,7 +223,7 @@ rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/rooz" "${XDG_DATA_HOME:-$HOME/.local/s
 | تاریخ قمری رسمی ایران | سال ۱۴۰۵ |
 | مناسبت‌ها و تعطیلات رسمی ایران | سال ۱۴۰۵ با ۳۶۵ روز، ۳۰۵ مناسبت و ۲۶ تاریخ تعطیل رسمی متمایز |
 
-داده‌های `1405.2` از تقویم نهایی مرکز تقویم دانشگاه تهران تهیه شده‌اند. بیرون از
+داده‌های `1405.3` از تقویم نهایی مرکز تقویم دانشگاه تهران تهیه شده‌اند. بیرون از
 سال ۱۴۰۵، روزلت محدودیت پوشش را نشان می‌دهد و تاریخ قمری با برچسب «در دسترس نیست» نمایش داده می‌شود.
 بعضی مناسبت‌ها در رابط انگلیسی هم با عنوان فارسی نمایش داده می‌شوند.
 [منابع داده‌های تقویم](docs/DATA_SOURCES.md)
@@ -270,14 +270,14 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-بستهٔ بومی با نام `roozlet_0.6.0-1_<architecture>.deb` و فایل بررسی درستی در
+بستهٔ بومی با نام `roozlet_0.7.0-1_<architecture>.deb` و فایل بررسی درستی در
 پوشهٔ `dist/` قرار می‌گیرند. برای ساخت بستهٔ سازگار با Linux Mint 22،
 از Ubuntu 24.04 یا Linux Mint 22.3 استفاده کنید. برای ارتقای نسخهٔ نصب‌شده
 روی دستگاه سازنده، از فرمان‌های زیر استفاده کنید.
 
 ```sh
 rooz --quit
-sudo apt install "./dist/roozlet_0.6.0-1_$(dpkg --print-architecture).deb"
+sudo apt install "./dist/roozlet_0.7.0-1_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 

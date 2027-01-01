@@ -195,12 +195,21 @@ pub fn palette(cfg: &Config, today: NaiveDate, viewed: Option<u32>) -> Palette {
     }
 }
 
+/// How round the day leaf is. Windows uses 8 for cards and 4 for controls.
+pub const LEAF_CORNER: f64 = if cfg!(windows) { 8. } else { 16. };
+
 pub fn apply(provider: &gtk::CssProvider, cfg: &Config, today: NaiveDate, viewed: Option<u32>) {
     let family = font(cfg).replace(['"', '\\', '\n', '\r'], "");
     let base = palette(cfg, today, None);
     let calendar = palette(cfg, today, viewed);
     let css = rules(".rooz", &base, &family, cfg)
         + &rules(".rooz.calendar-theme", &calendar, &family, cfg)
+        + &if cfg!(windows) {
+            windows_rules(".rooz", &base, cfg)
+                + &windows_rules(".rooz.calendar-theme", &calendar, cfg)
+        } else {
+            String::new()
+        }
         + &format!(
             r#"
 window.rooz-card {{ background: transparent; }}
@@ -215,6 +224,11 @@ tooltip label {{ color: {fg}; font-family: "{family}"; text-shadow: none; }}
     if let Err(error) = provider.load_from_data(scaled(&css, density()).as_bytes()) {
         eprintln!("Roozlet: {error}");
     }
+    #[cfg(windows)]
+    crate::windows::dress(crate::windows::Frame {
+        dark: cfg.appearance.theme == "dark",
+        colors: [calendar.bg, calendar.fg, calendar.line].map(Into::into),
+    });
 }
 
 fn scaled(css: &str, density: f64) -> Cow<'_, str> {
@@ -250,8 +264,8 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} .muted {{ color: {muted}; font-size: {small}px; }}
 {selector} .heading {{ font-size: {heading}px; font-weight: 600; }}
 {selector} decoration {{ background: {bg}; border: 1px solid {line}; margin: 0; box-shadow: none; }}
-{selector} headerbar, {selector} .sidebar {{ background: {panel}; color: {fg}; border-color: {line}; box-shadow: none; }}
-{selector} .sidebar {{ border: none; padding: 12px 10px; }}
+{selector} headerbar {{ background: {bg}; color: {fg}; border: none; box-shadow: none; }}
+{selector} .sidebar {{ background: {bg}; border: none; padding: 8px; }}
 {selector} .sidebar button {{ padding: 8px 10px; }}
 {selector} .surface {{ background: {panel}; border: 1px solid {line}; border-radius: 12px; padding: 12px; }}
 
@@ -285,26 +299,33 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 
 {selector} .month-title {{ padding: 2px 8px; }}
 {selector} .month-title label {{ font-size: {month}px; font-weight: 600; }}
-{selector} .step {{ font-size: {heading}px; padding: 0 11px; }}
+{selector} .step {{ padding: 5px 7px; }}
 {selector} .weekday {{ color: {muted}; font-size: {small}px; }}
 {selector} .day {{ min-width: 28px; min-height: 40px; padding: 2px; border-radius: 11px; }}
 {selector} .day .day-number {{ font-size: {day}px; font-weight: 600; }}
 {selector} .day .marker {{ font-size: {small}px; color: {muted}; }}
-{selector} .marks {{ min-height: {marks}px; padding: 0 2px; }}
-{selector} .marks label {{ font-size: {mark}px; }}
-{selector} .dot, {selector} .marks .dot {{ font-size: {dot}px; color: {accent_text}; }}
+{selector} .marks {{ min-height: 6px; margin-top: 2px; }}
+{selector} .mark {{ min-width: 5px; min-height: 5px; border-radius: 99px; background: {accent_text}; }}
+{selector} .mark.note {{ min-width: 3px; min-height: 3px; background: none; border: 1px solid {accent_text}; box-shadow: inset 0 0 0 1px alpha({accent_text}, .45); }}
+{selector} .mark.off {{ min-width: 7px; min-height: 7px; border-radius: 3px; background: alpha({holiday}, .30); border: 1px solid {holiday}; }}
 {selector} .day.public-holiday {{ background-color: alpha({holiday}, .11); }}
 {selector} .day.public-holiday:hover {{ background-color: alpha({holiday}, .20); }}
-{selector} .day.selected, {selector} .day.selected:hover {{ background-color: {accent}; }}
 {selector} .today {{ border: 2px solid {accent_text}; }}
-{selector} .today.selected {{ box-shadow: inset 0 0 0 2px {bg}; }}
 {selector} .holiday, {selector} .friday, {selector} .day .holiday {{ color: {holiday}; }}
+{selector} .outside label, {selector} .outside .marker {{ color: alpha({muted}, .55); font-weight: 400; }}
+{selector} .outside .holiday, {selector} .outside .friday {{ color: alpha({holiday}, .55); }}
+{selector} .outside.public-holiday {{ background-color: transparent; }}
+{selector} .outside .mark {{ background: alpha({muted}, .45); }}
+{selector} .day.selected, {selector} .day.selected:hover {{ background-color: {accent}; border-color: {accent}; }}
 {selector} .day.selected label {{ color: {selected_fg}; }}
+{selector} .day.selected .mark {{ background: {selected_fg}; }}
+{selector} .day.selected .mark.note {{ background: none; border-color: {selected_fg}; box-shadow: none; }}
 {selector} .accent {{ color: {accent_text}; }}
 
-{selector} .leaf {{ background: {panel}; border: 1px solid {line}; border-radius: 16px; }}
+{selector} .leaf {{ border: 1px solid {line}; border-radius: {corner}px; }}
+{selector} .leaf-body, {selector} .leaf scrollbar {{ background: {panel}; border-radius: 0 0 {body_corner}px {body_corner}px; }}
 {selector} .leaf-body {{ padding: 14px; }}
-{selector} .leaf-day {{ margin: 0 0 -18px; font-size: {numeral}px; font-weight: 600; color: {accent_text}; }}
+{selector} .leaf-day {{ margin: -4px 0 -18px; font-size: {numeral}px; font-weight: 600; color: {accent_text}; }}
 {selector} .leaf-date {{ font-size: {title}px; font-weight: 600; }}
 {selector} .scenic label {{ color: #FFFFFF; }}
 {selector} button.over-scene {{ color: #FFFFFF; background-color: alpha(#101A28, .45); outline-color: #FFFFFF; }}
@@ -343,14 +364,76 @@ fn rules(selector: &str, palette: &Palette, font: &str, cfg: &Config) -> String 
 {selector} .day-detail-title {{ font-weight: 600; }}
 "#,
         small = size * 0.87,
-        mark = size * 0.68,
-        marks = size * 1.08,
-        dot = size * 0.45,
+        corner = LEAF_CORNER,
+        body_corner = LEAF_CORNER - 1.,
         title = size * 1.15,
         heading = size * 1.5,
         month = size * 1.75,
         day = size * 1.45,
         numeral = size * 5.2
+    )
+}
+
+/// The shapes of Windows 11 controls, in the colors of the season.
+fn windows_rules(selector: &str, palette: &Palette, cfg: &Config) -> String {
+    let Palette {
+        bg,
+        fg,
+        muted,
+        panel,
+        line,
+        accent,
+        accent_text,
+        selected_fg,
+        ..
+    } = palette;
+    let duration = if motion(cfg) { "120ms" } else { "0ms" };
+    let pill = format!("background-image: image({accent_text}); background-repeat: no-repeat");
+    format!(
+        r#"
+{selector} button {{ border-radius: 4px; -gtk-outline-radius: 3px; }}
+{selector} .surface, {selector} .entry {{ border-radius: 8px; }}
+{selector} .day {{ border-radius: 6px; -gtk-outline-radius: 5px; }}
+{selector} button.bordered, {selector} combobox button, {selector} .dialog-action-area button, {selector} .dialog-action-box button {{ background-color: alpha({fg}, .06); border: 1px solid alpha({fg}, .09); border-bottom-color: alpha({fg}, .16); }}
+{selector} button.bordered:hover, {selector} combobox button:hover, {selector} .dialog-action-area button:hover, {selector} .dialog-action-box button:hover {{ background-color: alpha({fg}, .10); }}
+{selector} button.bordered:active, {selector} combobox button:active {{ background-color: alpha({fg}, .035); }}
+{selector} .dialog-action-area button.suggested-action, {selector} .dialog-action-box button.suggested-action {{ background-color: {accent}; border-color: {accent}; }}
+{selector} .dialog-action-area button.suggested-action:hover, {selector} .dialog-action-box button.suggested-action:hover {{ background-color: alpha({accent}, .88); }}
+
+{selector} .sidebar button:hover {{ background-color: alpha({fg}, .05); }}
+{selector} .sidebar button.selected {{ {pill}; background-size: 3px 16px; background-position: 0 50%; background-color: alpha({fg}, .07); color: {fg}; outline-color: {accent_text}; }}
+{selector} .sidebar button.selected:dir(rtl) {{ background-position: 100% 50%; }}
+{selector} .sidebar button.selected label {{ color: {fg}; }}
+{selector} .tabs button, {selector} .tabs button:hover {{ background-color: transparent; }}
+{selector} .tabs button.selected {{ {pill}; background-size: 20px 3px; background-position: 50% 100%; border-color: transparent; }}
+{selector} .tabs button.selected label {{ color: {fg}; font-weight: 600; }}
+{selector} .choice {{ background: alpha({fg}, .05); border-radius: 4px; padding: 0; }}
+{selector} .choice button {{ border-radius: 4px; padding: 4px 13px; }}
+{selector} .choice button:hover {{ background-color: alpha({fg}, .05); }}
+{selector} .choice button:checked {{ {pill}; background-size: 16px 3px; background-position: 50% 100%; background-color: alpha({fg}, .08); border: 1px solid alpha({fg}, .09); }}
+{selector} .tiles button {{ border-radius: 8px; -gtk-outline-radius: 8px; }}
+
+{selector} switch {{ background-color: alpha({fg}, .05); border: 1px solid {muted}; min-width: 40px; min-height: 18px; transition: background-color {duration}; }}
+{selector} switch:hover {{ background-color: alpha({fg}, .10); }}
+{selector} switch slider {{ background-color: {muted}; border: none; min-width: 12px; min-height: 12px; margin: 3px 4px; transition: min-width {duration}, min-height {duration}, margin {duration}; }}
+{selector} switch:hover slider {{ min-width: 14px; min-height: 14px; margin: 2px 3px; }}
+{selector} switch:checked {{ background-color: {accent}; border-color: {accent}; }}
+{selector} switch:checked:hover {{ background-color: alpha({accent}, .88); }}
+{selector} switch:checked slider {{ background-color: {selected_fg}; }}
+{selector} switch:disabled {{ border-color: alpha({muted}, .4); }}
+{selector} scale trough {{ background: alpha({muted}, .55); min-height: 4px; }}
+{selector} scale slider {{ background: {accent}; border: 5px solid {panel}; border-radius: 99px; box-shadow: 0 0 0 1px {line}; min-width: 10px; min-height: 10px; margin: -8px; transition: border-width {duration}, min-width {duration}, min-height {duration}; }}
+{selector} scale slider:hover {{ border-width: 4px; min-width: 12px; min-height: 12px; }}
+{selector} check {{ border-radius: 4px; }}
+
+{selector} entry, {selector} spinbutton {{ border-radius: 4px; background-color: alpha({fg}, .05); border: 1px solid alpha({fg}, .09); border-bottom-color: {muted}; }}
+{selector} entry:focus, {selector} spinbutton:focus {{ background-color: {bg}; border-color: alpha({fg}, .09); border-bottom-color: {accent_text}; box-shadow: inset 0 -1px {accent_text}; }}
+{selector} textview, {selector} textview text {{ border-radius: 4px; }}
+{selector} popover, popover{selector}, {selector} menu, menu{selector} {{ border: 1px solid {line}; border-radius: 8px; }}
+{selector} menu, menu{selector} {{ padding: 4px; }}
+{selector} menuitem {{ border-radius: 4px; padding: 6px 10px; }}
+{selector} menuitem:hover {{ background: alpha({fg}, .07); }}
+"#
     )
 }
 
@@ -377,21 +460,22 @@ impl Artwork {
             .clone()
     }
 
-    /// Dark backing keeps white text readable over a bright landscape at any intensity.
+    /// Dark backing keeps the white text in the top `head` readable over a bright landscape
+    /// at any intensity. The landscape gets clearer below the text.
     pub fn scene(
         &self,
         cr: &cairo::Context,
         season: &'static str,
-        width: f64,
-        height: f64,
+        (width, height): (f64, f64),
+        head: f64,
         strength: f64,
     ) {
         source(cr, "#101A28", 1.);
         let _ = cr.paint();
         self.paint(cr, season, width, height, strength);
-        let shade = cairo::LinearGradient::new(0., 0., 0., height);
+        let shade = cairo::LinearGradient::new(0., 0., 0., head * 1.6);
         let (r, g, b) = rgb("#101A28");
-        for (stop, alpha) in [(0., 0.34), (0.5, 0.38), (1., 0.60)] {
+        for (stop, alpha) in [(0., 0.34), (0.6, 0.46), (1., 0.10)] {
             shade.add_color_stop_rgba(stop, r, g, b, veil(alpha, strength));
         }
         let _ = cr.set_source(&shade);
@@ -463,9 +547,10 @@ pub fn cairo_text(
     pangocairo::functions::show_layout(cr, &layout);
 }
 
-pub fn control_transition(cfg: &Config) -> gtk::StackTransitionType {
+/// The effect for a stack, or none when motion is off.
+pub fn effect(cfg: &Config, effect: gtk::StackTransitionType) -> gtk::StackTransitionType {
     if motion(cfg) {
-        gtk::StackTransitionType::Crossfade
+        effect
     } else {
         gtk::StackTransitionType::None
     }

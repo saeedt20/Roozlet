@@ -359,6 +359,12 @@ impl Card {
         self.fixed
             .move_(&self.occasion, px(16.), px(OCCASION_Y * ts));
         self.occasion.set_label(&summary);
+        let style = self.occasion.style_context();
+        if is_holiday(app) {
+            style.add_class("holiday");
+        } else {
+            style.remove_class("holiday");
+        }
         if let Some(label) = self.occasion.child().and_downcast::<gtk::Label>() {
             label.set_ellipsize(pango::EllipsizeMode::End);
             label.set_width_chars(1);
@@ -472,12 +478,18 @@ fn summary(app: &App, day: NaiveDate) -> String {
     let Some(event) = events.first() else {
         return app.event_message(day).into();
     };
-    let mark = if event.is_public_holiday { "◆ " } else { "" };
-    let mut summary = format!("{mark}{}", loc.event_title(event));
+    let mut summary = loc.event_title(event);
     if events.len() > 1 {
         summary.push_str(&format!(" · {}", loc.more(events.len() - 1)));
     }
     summary
+}
+
+/// Whether the occasion on the card is a public holiday, which has its own color.
+fn is_holiday(app: &App) -> bool {
+    let events = &app.config.borrow().events;
+    let mut shown = app.repo.visible(app.today.get(), events);
+    shown.next().is_some_and(|event| event.is_public_holiday)
 }
 
 /// The card's height for each unit of width.
@@ -495,7 +507,12 @@ pub fn draw_preview(app: &App, cr: &cairo::Context, (w, h): (i32, i32)) {
     let _ = cr.restore();
     cr.scale(scale, scale);
     let palette = theme::palette(&cfg, app.today.get(), None);
-    theme::source(cr, palette.fg, 1.);
+    let color = if is_holiday(app) {
+        palette.holiday
+    } else {
+        palette.fg
+    };
+    theme::source(cr, color, 1.);
     cr.move_to(24., (OCCASION_Y + 1.) * text_scale.max(1.));
     theme::cairo_text(
         cr,

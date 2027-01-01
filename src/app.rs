@@ -244,8 +244,10 @@ impl App {
     pub fn event_message(&self, day: NaiveDate) -> &'static str {
         self.locale().t(if !self.repo.events(day).is_empty() {
             "filtered"
-        } else if self.repo.known(day) {
+        } else if self.repo.known(day) && day == self.today.get() {
             "none"
+        } else if self.repo.known(day) {
+            "empty"
         } else if self.repo.errors.is_empty() {
             "incomplete"
         } else {
@@ -284,8 +286,11 @@ impl App {
     }
 
     pub fn select(self: &Rc<Self>, day: NaiveDate, focus: bool) {
-        self.selected.set(clamp_day(day));
-        self.show(View::Calendar);
+        let day = clamp_day(day);
+        let before = self.selected.replace(day);
+        if !self.shell.select(self, before, day) {
+            self.show(View::Calendar);
+        }
         if focus {
             self.shell.focus_selected(self.selected.get());
         }
@@ -373,6 +378,7 @@ impl App {
             gtk::ButtonsType::None,
             message,
         );
+        crate::ui::dress(&dialog);
         dialog.add_button(self.locale().t("close"), gtk::ResponseType::Close);
         dialog.set_default_response(gtk::ResponseType::Close);
         dialog.connect_response(|dialog, _| {
@@ -541,7 +547,8 @@ mod tests {
                 // Arrow keys need the button positions from the first layout.
                 .filter(|widget| widget.allocated_width() > 1)
                 .and_downcast::<gtk::Button>()
-                .and_then(|button| button.label())
+                // The arrows beside the year have an icon instead of a label.
+                .and_then(|button| button.label().or_else(|| button.tooltip_text()))
         };
         let months = app.locale().months(crate::locale::CalendarKind::Shamsi);
         let wait_for = |month: usize| {
@@ -579,16 +586,16 @@ mod tests {
             assert_eq!(app.selected.get(), day);
         };
         send(key::Up, gdk::ModifierType::empty());
-        wait_for_year("›", 1405);
+        wait_for_year(app.locale().t("previous_year"), 1405);
         for year in [1404, 1403] {
             send(key::Return, gdk::ModifierType::empty());
-            wait_for_year("›", year);
+            wait_for_year(app.locale().t("previous_year"), year);
         }
         send(key::Left, gdk::ModifierType::empty());
-        wait_for_year("‹", 1403);
+        wait_for_year(app.locale().t("next_year"), 1403);
         for year in [1404, 1405] {
             send(key::Return, gdk::ModifierType::empty());
-            wait_for_year("‹", year);
+            wait_for_year(app.locale().t("next_year"), year);
         }
         // Calendar shortcuts must not move the hidden selection while the picker is open.
         for key in [key::Page_Down, key::Home, key::End] {
@@ -608,6 +615,40 @@ mod tests {
         send(key::Return, gdk::ModifierType::empty());
         iterate_until(|| app.selected.get() == gregorian(1405, 8, 20).unwrap());
         app.select(day, false);
+    }
+
+    fn check_effects(app: &Rc<App>, day: NaiveDate) {
+        let stacks = || {
+            widgets(app.shell.window.upcast_ref())
+                .into_iter()
+                .filter(|widget| widget.is_mapped())
+                .filter_map(|widget| widget.downcast::<gtk::Stack>().ok())
+                .collect::<Vec<_>>()
+        };
+        let running = || {
+            let effects = stacks().into_iter().filter(|s| s.is_transition_running());
+            effects.map(|s| s.transition_type()).collect::<Vec<_>>()
+        };
+        use gtk::StackTransitionType::{Crossfade, SlideLeft, SlideRight};
+        iterate_until(|| running().is_empty());
+        // A day in the same month fades in, and another month comes from its own side.
+        app.select(day + chrono::Duration::days(1), true);
+        assert_eq!(running(), [Crossfade]);
+        iterate_until(|| running().is_empty());
+        for (distance, slide) in [(40, SlideLeft), (0, SlideRight)] {
+            app.select(day + chrono::Duration::days(distance), true);
+            assert_eq!(running(), [slide, Crossfade]);
+            iterate_until(|| running().is_empty());
+        }
+        // What was shown before is gone once the effect has ended.
+        let single = || stacks().iter().skip(1).all(|s| s.children().len() == 1);
+        iterate_until(single);
+
+        app.change(|cfg| cfg.appearance.motion_effects = false);
+        app.select(day + chrono::Duration::days(40), true);
+        assert!(running().is_empty());
+        app.select(day, false);
+        app.change(|cfg| cfg.appearance.motion_effects = true);
     }
 
     #[test]
@@ -750,6 +791,7 @@ mod tests {
         // The finished page transition drops the focus.
         iterate_until(|| !shell_stack.is_transition_running());
         check_picker_keys(&app, official_day);
+        check_effects(&app, official_day);
 
         let add = all()
             .into_iter()
@@ -816,10 +858,9 @@ mod tests {
             .into_iter()
             .filter(|widget| widget.style_context().has_class("day"))
             .flat_map(|day| widgets(&day))
-            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .any(|label| label.text() == "◇"));
+            .any(|widget| widget.style_context().has_class("note")));
 
-        // A narrow window stacks the day below the month and moves navigation to a menu.
+        // A narrow window stacks the day below the month and shrinks the navigation.
         let leaf = || {
             all()
                 .into_iter()
@@ -832,13 +873,25 @@ mod tests {
             view.resize(400, 640);
             view.allocated_width() < 440 && stacked()
         });
-        let menu_icon = widgets(&view.titlebar().unwrap())
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<gtk::Image>().ok())
-            .any(|icon| {
-                icon.is_mapped() && icon.icon_name().as_deref() == Some("open-menu-symbolic")
-            });
-        assert!(menu_icon);
+        // Only the icons of the navigation are left, and each says its name.
+        let places = || {
+            all()
+                .into_iter()
+                .filter(|widget| widget.is::<gtk::Button>() && widget.is_mapped())
+                .filter(|widget| {
+                    widget
+                        .ancestor(gtk::Box::static_type())
+                        .is_some_and(|parent| parent.style_context().has_class("sidebar"))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(places().len(), 6);
+        for place in places() {
+            assert!(place.has_tooltip());
+            assert!(widgets(&place)
+                .iter()
+                .all(|widget| !widget.is::<gtk::Label>() || !widget.is_mapped()));
+        }
         iterate_until(|| {
             view.resize(880, 640);
             view.allocated_width() >= 880 && !stacked()
@@ -934,7 +987,7 @@ mod tests {
         iterate_until(|| view.allocated_height() == short);
         iterate_until(|| {
             view.resize(400, 640);
-            view.allocated_width() < 440 && filled(150)
+            view.allocated_width() < 440 && filled(130)
         });
         iterate_until(|| {
             view.resize(880, 640);

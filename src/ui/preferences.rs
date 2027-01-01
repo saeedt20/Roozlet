@@ -1,6 +1,6 @@
 use super::{
-    accessible, action, button, card, clear, density, horizontal, px, scroll, shell::Spread, style,
-    tabs, text, theme, vertical, wrapped,
+    accessible, action, button, card, clear, density, dress, horizontal, px, scroll, shell::Spread,
+    style, tabs, text, theme, vertical, wrapped,
 };
 use crate::{
     app::App,
@@ -55,8 +55,11 @@ pub fn render(app: &Rc<App>, pane: &gtk::Box) -> Page {
     };
     let stack = gtk::Stack::new();
     stack.set_vhomogeneous(false);
-    stack.set_transition_type(theme::control_transition(&app.config.borrow()));
-    stack.set_transition_duration(140);
+    stack.set_transition_type(theme::effect(
+        &app.config.borrow(),
+        gtk::StackTransitionType::SlideLeftRight,
+    ));
+    stack.set_transition_duration(220);
     let section = app.shell.preferences_section.borrow().clone();
     let target = stack.clone();
     let sections = tabs(app, &SECTIONS, &section, move |app, key| {
@@ -515,6 +518,17 @@ impl Preferences<'_> {
                 app.change(|cfg| cfg.appearance.custom_font_family = family.name().to_string());
             }
         });
+        // GTK makes this button's dialog itself, after the click.
+        #[cfg(windows)]
+        font.connect_clicked(|_| {
+            glib::idle_add_local_once(|| {
+                for window in gtk::Window::list_toplevels() {
+                    if let Ok(window) = window.downcast::<gtk::Window>() {
+                        crate::windows::dress_window(&window);
+                    }
+                }
+            });
+        });
         let row = self.field(root, "font_name", &font);
         self.only_if(&row, |app| {
             app.config.borrow().appearance.font_mode == "custom"
@@ -908,7 +922,7 @@ fn swatch(app: &App, cr: &cairo::Context, value: &str) {
 fn pick_color(app: &Rc<App>) {
     let loc = app.locale();
     let dialog = gtk::ColorChooserDialog::new(Some(loc.t("pick_color")), Some(&app.shell.window));
-    style(&dialog, "rooz");
+    dress(&dialog);
     dialog.set_modal(true);
     dialog.set_use_alpha(false);
     if let Ok(color) = gdk::RGBA::parse(&app.config.borrow().appearance.accent_color) {

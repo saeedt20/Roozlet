@@ -38,7 +38,7 @@
 
 **Roozlet** keeps **Persian (Solar Hijri)**, **Gregorian**, and **verified Iranian Hijri** dates together on a lightweight desktop card (`320 × 236` logical px). Double-click the card to open a full month calendar with Iranian occasions, statutory public holidays, instant offline search, private notes, and optional desktop reminders.
 
-**Roozlet 0.6.0** runs on Rust and GTK 3 for Xfce on X11, and now also on Windows 10 and 11. It bundles **Vazirmatn** fonts and opens your existing preferences, SQLite entries, and reminder history. [Release notes](docs/releases/v0.6.0.md)
+**Roozlet 0.7.0** runs on Rust and GTK 3 for Xfce on X11 and for Windows 10 and 11, with the title bar and controls of Windows 11. It bundles **Vazirmatn** fonts and opens your existing preferences, SQLite entries, and reminder history. [Release notes](docs/releases/v0.7.0.md)
 
 > [!NOTE]
 > The visible branding is **Roozlet / روزلت**, while the CLI command and Debian package name remain **`rooz`** so existing installations upgrade cleanly. Roozlet targets **Xfce on X11**; Wayland has not been validated.
@@ -105,15 +105,15 @@
 
 ## Installation
 
-### Install Roozlet 0.6.0
+### Install Roozlet 0.7.0
 
 The release includes a native x86-64 package built on Ubuntu 24.04 for Linux Mint 22 and Ubuntu 24.04. For other architectures, use the source build. [Build from Source](#build-from-source)
 
-Download the Debian package and run the commands below from your download directory. [Download roozlet_0.6.0-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet_0.6.0-1_amd64.deb)
+Download the Debian package and run the commands below from your download directory. [Download roozlet_0.7.0-1_amd64.deb](https://github.com/saeedt20/Roozlet/releases/download/v0.7.0/roozlet_0.7.0-1_amd64.deb)
 
 ```sh
-install -m 644 ./roozlet_0.6.0-1_amd64.deb /tmp/roozlet_0.6.0-1_amd64.deb
-sudo apt install /tmp/roozlet_0.6.0-1_amd64.deb
+install -m 644 ./roozlet_0.7.0-1_amd64.deb /tmp/roozlet_0.7.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.7.0-1_amd64.deb
 rooz
 ```
 
@@ -122,7 +122,7 @@ rooz
 
 ### Windows 10 and 11
 
-Download the installer and run it. [Download roozlet-0.6.0-windows-setup.exe](https://github.com/saeedt20/Roozlet/releases/download/v0.6.0/roozlet-0.6.0-windows-setup.exe)
+Download the installer and run it. [Download roozlet-0.7.0-windows-setup.exe](https://github.com/saeedt20/Roozlet/releases/download/v0.7.0/roozlet-0.7.0-windows-setup.exe)
 
 It installs for your user only, needs no administrator rights and includes everything Roozlet uses.
 
@@ -135,7 +135,7 @@ The installer is not signed, so Windows may show "Windows protected your PC". Ch
 
 ### Verify Release Checksums
 
-Download `SHA256SUMS` into the same directory as the files you downloaded. Run the checksum command there. [Release files](https://github.com/saeedt20/Roozlet/releases/tag/v0.6.0)
+Download `SHA256SUMS` into the same directory as the files you downloaded. Run the checksum command there. [Release files](https://github.com/saeedt20/Roozlet/releases/tag/v0.7.0)
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS
@@ -147,8 +147,8 @@ Stop the running instance before installing the package. Start Roozlet again aft
 
 ```sh
 rooz --quit
-install -m 644 ./roozlet_0.6.0-1_amd64.deb /tmp/roozlet_0.6.0-1_amd64.deb
-sudo apt install /tmp/roozlet_0.6.0-1_amd64.deb
+install -m 644 ./roozlet_0.7.0-1_amd64.deb /tmp/roozlet_0.7.0-1_amd64.deb
+sudo apt install /tmp/roozlet_0.7.0-1_amd64.deb
 rooz
 ```
 
@@ -208,7 +208,7 @@ rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/rooz" "${XDG_DATA_HOME:-$HOME/.local/s
 | Official Iranian Hijri date mapping | **1405 only** |
 | Official Iranian occasions & statutory holidays | **1405 only** — 365 days, 305 occasion records, 26 distinct public-holiday dates |
 
-The bundled `1405.2` dataset comes from the University of Tehran Calendar Center's final calendar for 1405. Roozlet shows a coverage message for other years and marks Iranian Hijri dates as unavailable. Some occasions display their Persian titles in the English interface. [Calendar data sources](docs/DATA_SOURCES.md)
+The bundled `1405.3` dataset comes from the University of Tehran Calendar Center's final calendar for 1405. Roozlet shows a coverage message for other years and marks Iranian Hijri dates as unavailable. Some occasions display their Persian titles in the English interface. [Calendar data sources](docs/DATA_SOURCES.md)
 
 Roozlet uses **`Asia/Tehran`** by default. Select **System time** in Settings to use your desktop's timezone.
 
@@ -255,11 +255,11 @@ xvfb-run -a -s '-screen 0 1600x1000x24' ./scripts/test-gui.sh
 ./scripts/build-deb.sh
 ```
 
-The rootless build writes `dist/roozlet_0.6.0-1_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. When upgrading a local installation, stop the running instance before installing the package.
+The rootless build writes `dist/roozlet_0.7.0-1_<architecture>.deb` and checksums. Build on Ubuntu 24.04 or Linux Mint 22.3 to target the Mint 22 system libraries. When upgrading a local installation, stop the running instance before installing the package.
 
 ```sh
 rooz --quit
-sudo apt install "./dist/roozlet_0.6.0-1_$(dpkg --print-architecture).deb"
+sudo apt install "./dist/roozlet_0.7.0-1_$(dpkg --print-architecture).deb"
 rooz --calendar
 ```
 

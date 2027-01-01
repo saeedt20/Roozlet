@@ -119,7 +119,7 @@ pub fn shift_month(year: i32, month: u32, delta: i32) -> Option<(i32, u32)> {
     Some((year, index.rem_euclid(12) as u32 + 1))
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     pub date: NaiveDate,
     pub day: u32,
@@ -139,6 +139,25 @@ pub fn month_cells(year: i32, month: u32) -> Vec<Cell> {
             day: i + 1,
             row: ((offset + i) / 7) as i32,
             column: ((offset + i) % 7) as i32,
+        })
+        .collect()
+}
+
+/// Six whole weeks around a month, so every month fills the same grid.
+pub fn month_page(year: i32, month: u32) -> Vec<Cell> {
+    let Some(first) = month_cells(year, month).first().copied() else {
+        return Vec::new();
+    };
+    let start = first.date - Duration::days(i64::from(first.column));
+    (0..42)
+        .filter_map(|i| {
+            let date = start + Duration::days(i64::from(i));
+            Some(Cell {
+                date,
+                day: jalali(date)?.day,
+                row: i / 7,
+                column: i % 7,
+            })
         })
         .collect()
 }

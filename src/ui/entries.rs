@@ -1,5 +1,6 @@
 use super::{
-    accessible, action, button, clear, heading, horizontal, px, scroll, style, vertical, wrapped,
+    accessible, action, button, clear, dress, heading, horizontal, px, scroll, style, vertical,
+    wrapped,
 };
 use crate::{
     app::App,
@@ -143,7 +144,8 @@ pub fn render_day(app: &Rc<App>, root: &gtk::Box, date: NaiveDate) {
     let control = button(
         loc.t("new_entry"),
         "",
-        action(app, move |app| edit(app, date, None)),
+        // The day before can still be fading out here.
+        action(app, |app| edit(app, app.selected.get(), None)),
     );
     style(&control, "bordered");
     control.set_sensitive(app.personal.borrow().is_some());
@@ -259,7 +261,7 @@ fn entry_row(app: &Rc<App>, occurrence: Occurrence, show_date: bool) -> gtk::Box
         .iter()
         .position(|name| *name == item.repeat)
         .unwrap();
-    let mut description = format!("◇ {} · {}", loc.t(&item.kind), loc.t(REPEAT_KEYS[repeat]));
+    let mut description = format!("{} · {}", loc.t(&item.kind), loc.t(REPEAT_KEYS[repeat]));
     if show_date {
         let date = loc.dates(
             day,
@@ -383,7 +385,7 @@ pub fn edit(app: &Rc<App>, day: NaiveDate, id: Option<&str>) {
             (loc.t("save"), gtk::ResponseType::Accept),
         ],
     );
-    style(&dialog, "rooz");
+    dress(&dialog);
     dialog.set_default_size(px(510), px(570));
     dialog.set_default_response(gtk::ResponseType::Accept);
     let discard = dialog.add_button(loc.t("discard"), gtk::ResponseType::Reject);

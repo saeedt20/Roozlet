@@ -13,16 +13,27 @@ layout, artwork and settings descriptions in this file and in UI_0.3.md.
 
 - The selected day is a leaf beside the month grid: weekday, large day number and
   month over the season's landscape, then the Gregorian and Hijri dates, occasions
-  and notes. Dates, occasions and notes scroll inside the leaf, so the grid stays put.
-  The leaf moves below the grid before the two columns run out of room. Under
-  660 logical pixels the sidebar becomes a menu in the header.
+  and notes. The landscape fills the leaf, and the details cover its lower part. They
+  scroll inside the leaf, so the grid stays put. The leaf moves below the grid before
+  the two columns run out of room.
+- Title bar, sidebar and page are one surface without lines between them. Only the leaf
+  and lists of entries are raised. Under 660 logical pixels the sidebar keeps its icons only.
 - The landscape appears in the leaf and the desktop card only. `theme::veil` darkens
   it as the artwork intensity grows, to keep white text readable.
 - The selected day is the only solid accent fill in the month view. The current page has a
-  tint with accent text and the current tab an underline. Today keeps its outline.
+  tint and the current tab an underline. Today has an outline, and the leaf names it.
 - Each season tints the background, surfaces and lines as well as the accent.
-- Every month has six rows, so cells keep their size while browsing. Marks have their
-  own line above the number, and a legend below the grid explains them.
+- Every month fills six rows, so cells keep their size while browsing. The days around it
+  are dimmed and can be chosen. Marks have their own line below the numbers: a dot for an
+  occasion, a ring for a note. A public holiday has a red number on a red tint. Marks are
+  drawn shapes, not characters, and a legend explains them.
+- Effects answer an action and show where things went: a new month slides in from its own
+  side (240 ms), another day fades in (180 ms), and pages and Settings tabs change in about
+  200 ms. `theme::effect` turns all of them off together with Motion effects.
+- On Windows the system draws the title bar, so the window has the usual buttons, shadow,
+  snap layouts and open, minimize and maximize effects. `windows::dress` gives the bar the
+  color of the page. `theme::windows_rules` gives controls their Windows 11 shape: 40 × 20
+  switches, ringed sliders, 4-pixel corners, and short accent bars for the current item.
 - The desktop card keeps its 320 × 236 size and physical date order. Its dates have no
   boxes, and one seasonal mark sits beside the name.
 - Settings use the same two columns. The live card replaces the day leaf and stays in

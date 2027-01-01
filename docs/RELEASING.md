@@ -2,7 +2,7 @@
 
 The application version comes from `Cargo.toml`. The Debian changelog adds a
 package revision. The Rust build keeps the `rooz` package and executable names
-and uses version `0.6.0-1` so it upgrades earlier releases.
+and uses version `0.7.0-1` so it upgrades earlier releases.
 
 On the target distribution, install Rust 1.85 or later and build as an ordinary
 user.
@@ -15,7 +15,7 @@ python3 scripts/source-archive.py
 ```
 
 The build runs Cargo tests and the same calendar validator included with the
-app. It writes `dist/roozlet_0.6.0-1_<architecture>.deb` with library dependencies
+app. It writes `dist/roozlet_0.7.0-1_<architecture>.deb` with library dependencies
 from `dpkg-shlibdeps`. Build on a distribution with libraries at least as old as
 the deployment target. The GitHub Actions build uses Ubuntu 24.04 for the
 Linux Mint 22 baseline. The package uses the build architecture because it
@@ -48,7 +48,7 @@ rustup target add x86_64-pc-windows-gnu
 ./scripts/build-windows.sh
 ```
 
-The script writes `dist/roozlet-0.6.0-windows-setup.exe`. Run
+The script writes `dist/roozlet-0.7.0-windows-setup.exe`. Run
 `python3 scripts/source-archive.py` afterwards to include it in `SHA256SUMS`.
 `./scripts/test-windows.sh` runs the logic and data tests under Wine. Wine is not
 Windows: also install and start each release on a Windows 11 computer.
